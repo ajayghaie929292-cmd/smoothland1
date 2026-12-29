@@ -1,0 +1,16 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="smoothland"
+version="0.1.0"
+displayName="SmoothLand"
+description="Sloped, connected natural terrain."
+
+[[dependencies.smoothland]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"
