@@ -2,7 +2,6 @@ package dev.glide.mixin;
 
 import net.minecraft.client.Camera;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -20,7 +19,6 @@ public abstract class CameraMixin {
 
     @Unique private double glide$y;
     @Unique private long glide$time;
-    @Unique private long glide$grounded;
 
     @Inject(method = "setup", at = @At("TAIL"))
     private void glide$smooth(BlockGetter level, Entity entity, boolean detached, boolean mirrored,
@@ -28,17 +26,14 @@ public abstract class CameraMixin {
         long now = System.nanoTime();
         double seconds = Math.min(0.1, (now - glide$time) / 1.0e9);
         glide$time = now;
-        if (entity.onGround()) glide$grounded = now;
-        boolean walking = entity.onGround()
-                || (now - glide$grounded < 150_000_000L && entity.getDeltaMovement().y <= 0);
-        boolean special = detached || entity.isPassenger() || entity.isInWater()
-                || (entity instanceof LivingEntity living && (living.isFallFlying() || living.onClimbable()));
         double target = position.y;
-        if (special || !walking || Math.abs(target - glide$y) > 0.8) {
+        if (detached || entity.isPassenger() || Math.abs(target - glide$y) > 0.8) {
             glide$y = target;
             return;
         }
-        glide$y += (target - glide$y) * (1 - Math.exp(-12 * seconds));
+        // Never snap back: follow quickly in the air, gently on the ground.
+        double rate = entity.onGround() ? 16 : 30;
+        glide$y += (target - glide$y) * (1 - Math.exp(-rate * seconds));
         setPosition(position.x, glide$y, position.z);
     }
 }

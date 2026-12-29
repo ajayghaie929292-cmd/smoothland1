@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="nocubesglide"
-version="0.2.0"
+version="0.3.0"
 displayName="NoCubes Glide"
 description="Weighted, smoother walking for NoCubes."
 
@@ -14,3 +14,10 @@ mandatory=true
 versionRange="[1.20.1-0.5.2,)"
 ordering="AFTER"
 side="BOTH"
+
+[[dependencies.nocubesglide]]
+modId="geckolib"
+mandatory=true
+versionRange="[4.4,)"
+ordering="AFTER"
+side="CLIENT"
