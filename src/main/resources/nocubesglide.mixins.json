@@ -4,7 +4,7 @@
   "package": "dev.glide.mixin",
   "compatibilityLevel": "JAVA_17",
   "refmap": "nocubesglide.refmap.json",
-  "mixins": ["NoCubesShapeMixin"],
+  "mixins": [],
   "client": ["CameraMixin"],
   "injectors": { "defaultRequire": 1 }
 }
