@@ -4,9 +4,9 @@ license="MIT"
 
 [[mods]]
 modId="nocubesglide"
-version="0.1.0"
+version="0.2.0"
 displayName="NoCubes Glide"
-description="Smoother walking and cached collisions for NoCubes."
+description="Weighted, smoother walking for NoCubes."
 
 [[dependencies.nocubesglide]]
 modId="nocubes"
