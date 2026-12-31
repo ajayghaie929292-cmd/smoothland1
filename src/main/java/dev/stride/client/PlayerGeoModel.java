@@ -86,6 +86,16 @@ public final class PlayerGeoModel extends GeoModel<AnimatedPlayer> {
                     / CrossbowItem.getChargeDuration(player.getUseItem()));
         }
 
+        s.gun = motion.gun.kind;
+        if (s.gun > 0) {
+            s.aim = motion.aim;
+            s.recoil = motion.recoil;
+            s.reload = motion.reload;
+            s.reloadTime = motion.reloadTime;
+            s.bolt = motion.bolt;
+            s.draw = motion.draw;
+            s.stab = motion.stab;
+        }
         float[][] pose = Poser.pose(s);
         for (int i = 0; i < pose.length; i++) {
             CoreGeoBone bone = getAnimationProcessor().getBone(Poser.BONES[i]);

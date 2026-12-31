@@ -6,6 +6,7 @@ Weighted, GTA-style movement and jointed player animations. Needs GeckoLib 4.4+.
 - The body turns towards where you walk, leans when starting and braking, and banks into turns.
 - Hard landings at a run become a roll.
 - Over-the-shoulder camera in third person.
+- TaCZ guns (optional): ready, aim, recoil, reload, bolt, draw, melee and running poses.
 - Keys: hold Left Alt to walk slowly, K turns the movement and shoulder camera off and on.
 
 Do not install it together with NoCubes Glide. Not yet tested in game.

@@ -2,6 +2,7 @@ package dev.stride.mixin;
 
 import dev.stride.client.Locomotion;
 import net.minecraft.client.Camera;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
@@ -36,7 +37,9 @@ public abstract class CameraMixin {
             if (detached && !mirrored && Locomotion.enabled()) {
                 // Over the right shoulder, pulled back in if a wall is in the way.
                 Vec3 centred = position;
-                move(0, 0, -0.6);
+                // Aiming down a TaCZ gun pulls the camera in behind the shoulder.
+                float aim = entity instanceof AbstractClientPlayer player ? Locomotion.gunAim(player) : 0;
+                move(1.8 * aim, -0.1 * aim, -0.6 - 0.1 * aim);
                 HitResult hit = level.clip(new ClipContext(centred, position, ClipContext.Block.VISUAL,
                         ClipContext.Fluid.NONE, entity));
                 if (hit.getType() != HitResult.Type.MISS) {

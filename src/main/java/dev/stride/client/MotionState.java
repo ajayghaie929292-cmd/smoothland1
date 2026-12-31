@@ -40,6 +40,26 @@ final class MotionState {
     private float lastProgress;
     private int swings, swingTick;
 
+    Tacz.Gun gun = new Tacz.Gun();
+    float aim, recoil, reload, reloadTime, bolt, draw, stab;
+    private long lastShot, lastMelee;
+
+    private void readGun(AbstractClientPlayer player, float dt, boolean snap) {
+        gun = Tacz.read(player);
+        aim = ease(aim, gun.aim, 20, dt, snap);
+        // The cooldown jumping up means a new shot.
+        recoil *= (float) Math.exp(-14 * dt);
+        if (!snap && gun.shot > lastShot + 10) recoil = 1;
+        lastShot = gun.shot;
+        if (gun.melee > lastMelee + 10) stab = 0.01f;
+        lastMelee = gun.melee;
+        stab = ease(stab, gun.melee > 250 ? 1 : 0, 18, dt, snap);
+        reload = ease(reload, gun.reloading ? 1 : 0, 10, dt, snap);
+        reloadTime = gun.reloading ? reloadTime + dt : reload > 0.02f ? reloadTime : 0;
+        bolt = ease(bolt, gun.bolting ? 1 : 0, 14, dt, snap);
+        draw = ease(draw, gun.draw > 100 ? 1 : 0, 12, dt, snap);
+    }
+
     static MotionState get(AbstractClientPlayer player) {
         return PLAYERS.computeIfAbsent(player, p -> new MotionState());
     }
@@ -73,6 +93,7 @@ final class MotionState {
         float dx = (float) (player.getX() - player.xo), dz = (float) (player.getZ() - player.zo);
         float speed = Mth.sqrt(dx * dx + dz * dz);
         if (speed > 1.5f) speed = dx = dz = 0; // teleported
+        s.readGun(player, dt, snap);
         s.turnBody(player, partial, dx, dz, speed, dt, snap);
 
         if (s.sampledTick != player.tickCount) {
@@ -128,7 +149,8 @@ final class MotionState {
     private void turnBody(AbstractClientPlayer player, float partial, float dx, float dz, float speed, float dt,
                           boolean snap) {
         float look = Mth.rotLerp(partial, player.yHeadRotO, player.yHeadRot);
-        aimTime = player.swinging || player.isUsingItem() ? 0.4f : Math.max(0, aimTime - dt);
+        boolean shooting = gun.kind > 0 && (gun.aim > 0.05f || recoil > 0.05f || gun.reloading || gun.melee > 0);
+        aimTime = player.swinging || player.isUsingItem() || shooting ? 0.6f : Math.max(0, aimTime - dt);
         // Face where you're going; face where you look when acting, or when the view swings far round.
         float target = facing;
         if (aimTime > 0) target = look;

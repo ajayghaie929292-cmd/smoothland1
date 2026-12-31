@@ -33,6 +33,10 @@ public final class Poser {
         public float lean, bank;
         /** Progress through a landing roll, 0 to 1. */
         public float roll;
+        /** A gun in the right hand: 0 none, 1 long gun, 2 pistol. */
+        public int gun;
+        /** Gun blends, 0 to 1; reloadTime is seconds into a reload. */
+        public float aim, recoil, reload, reloadTime, bolt, draw, stab;
     }
 
     private static final float PI = (float) Math.PI;
@@ -118,7 +122,9 @@ public final class Poser {
         hold(s, s.left, left, -1, bodyX, bodyY);
         twoHanded(s, right, left, bodyX, bodyY);
 
-        if (s.attack > 0) {
+        if (s.gun > 0) bodyY = gun(s, right, left, bodyX, bodyY, run);
+
+        if (s.attack > 0 && s.gun == 0) {
             float t = s.attack;
             float[] arm = s.attackRight ? right : left;
             int side = s.attackRight ? 1 : -1;
@@ -169,7 +175,7 @@ public final class Poser {
         rotate(bones[ROOT], s.lean + spin, 0, s.bank);
         bones[BODY][4] = -2.5f * s.crouch;
         rotate(bones[BODY], bodyX, bodyY, 0);
-        rotate(bones[HEAD], s.headPitch - bodyX - 0.7f * s.lean - 0.5f * tuck, wrap(s.headYaw) - bodyY, -0.7f * s.bank);
+        rotate(bones[HEAD], s.headPitch - bodyX - 0.7f * s.lean - 0.5f * tuck - 0.25f * s.reload, wrap(s.headYaw) - bodyY, -0.7f * s.bank);
         rotate(bones[RIGHT_ARM], right[0], right[1], right[2]);
         rotate(bones[RIGHT_FOREARM], right[3], 0, 0);
         rotate(bones[LEFT_ARM], left[0], left[1], left[2]);
@@ -179,6 +185,67 @@ public final class Poser {
         rotate(bones[LEFT_LEG], leftThigh, 0, 0);
         rotate(bones[LEFT_SHIN], -leftKnee, 0, 0);
         return bones;
+    }
+
+    /** Both arms on a gun. Arms are {pitch, yaw, roll, elbow}; returns the torso twist. */
+    private static float gun(State s, float[] right, float[] left, float bodyX, float bodyY, float run) {
+        boolean pistol = s.gun == 2;
+        float look = s.headPitch, turn = wrap(s.headYaw), bob = sin(s.phase * 2) * 0.08f * s.amount;
+        // Low ready.
+        float[] r = pistol ? new float[] {0.25f, 0.15f, 0.05f, 0.85f} : new float[] {0.35f, 0.3f, 0.05f, 0.9f};
+        float[] l = pistol ? new float[] {0.5f, -0.6f, 0, 0.7f} : new float[] {0.85f, -0.75f, 0, 0.55f};
+        // Running: a long gun goes across the chest, a pistol pumps with the arm.
+        if (pistol) {
+            blend(r, run, right[0], 0, 0.1f, 1.3f);
+            blend(l, run, left[0], left[1], left[2], left[3]);
+        } else {
+            blend(r, run, 0.2f + bob, 0.55f, 0.1f, 1.35f);
+            blend(l, run, 0.75f + bob, -0.7f, 0, 1.0f);
+        }
+        // Aiming: the forearm comes level with the line of sight.
+        float aim = Math.max(s.aim, Math.min(1, s.recoil * 3));
+        if (pistol) {
+            blend(r, aim, 1.45f + look, 0.2f + turn, 0, 0.12f);
+            blend(l, aim, 1.4f + look, -0.55f + turn, 0, 0.18f);
+        } else {
+            blend(r, aim, 0.75f + look, 0.25f + turn, 0.1f, 0.82f);
+            blend(l, aim, 1.25f + look, -0.75f + turn, 0, 0.35f);
+        }
+        // Reload: gun drawn in, the other hand goes to the belt for a magazine and back.
+        float reach = 0.5f - 0.5f * cos(s.reloadTime * 5);
+        blend(r, s.reload, 0.55f, 0.35f, 0.1f, 1.05f);
+        blend(l, s.reload, lerp(reach, 0.95f, 0.05f), lerp(reach, -0.75f, -0.1f), 0, lerp(reach, 0.85f, 0.45f));
+        // Working the bolt.
+        blend(l, s.bolt, 1.0f, -0.8f, 0, 0.7f);
+        r[3] += 0.55f * s.bolt * (0.5f - 0.5f * cos(s.age * 1.6f));
+        // Butt stroke.
+        blend(r, s.stab, 1.5f, 0.45f, 0, 0.1f);
+        blend(l, s.stab, 1.35f, -0.5f, 0, 0.3f);
+        // Taking it out, then the kick of each shot.
+        blend(r, s.draw, 0, 0, 0.1f, 0.4f);
+        blend(l, s.draw, 0.2f, -0.2f, 0, 0.3f);
+        r[0] += (pistol ? 0.35f : 0.12f) * s.recoil;
+        l[0] += (pistol ? 0.3f : 0.1f) * s.recoil;
+        r[3] += 0.18f * s.recoil;
+
+        float twist = (pistol ? -0.05f : -0.3f) * aim + 0.3f * s.stab + bodyY * (1 - aim);
+        for (int i = 0; i < 4; i++) {
+            right[i] = r[i];
+            left[i] = l[i];
+        }
+        // The arms hang from the torso, so take its lean and twist back out.
+        right[0] -= bodyX;
+        left[0] -= bodyX;
+        right[1] -= twist;
+        left[1] -= twist;
+        return twist;
+    }
+
+    private static void blend(float[] arm, float t, float pitch, float yaw, float roll, float elbow) {
+        arm[0] = lerp(t, arm[0], pitch);
+        arm[1] = lerp(t, arm[1], yaw);
+        arm[2] = lerp(t, arm[2], roll);
+        arm[3] = lerp(t, arm[3], elbow);
     }
 
     /** One-handed item poses. Angles are vanilla's; side is +1 for the right arm, -1 for the left. */

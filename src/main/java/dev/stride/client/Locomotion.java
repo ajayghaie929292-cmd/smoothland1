@@ -3,6 +3,7 @@ package dev.stride.client;
 import dev.stride.Momentum;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
@@ -25,6 +26,10 @@ public final class Locomotion {
     private static boolean enabled = true, wasLocal;
     private static float sprint, fallen;
     private static int stagger;
+
+    public static float gunAim(AbstractClientPlayer player) {
+        return MotionState.get(player).aim;
+    }
 
     public static boolean enabled() {
         return enabled;
