@@ -1,9 +1,17 @@
 package dev.glide.client;
 
+import dev.glide.Poser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.HoeItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.world.item.ShovelItem;
+import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -25,6 +33,25 @@ final class MotionState {
     private double sampledX, sampledY, sampledZ;
     private int sampledTick = -1;
     private long time;
+    private float lastProgress;
+    private int swings, swingTick;
+
+    /** How this item swings. Sword swings alternate between forehand and backhand. */
+    static Poser.Swing swing(AbstractClientPlayer player, ItemStack stack, float progress) {
+        Item item = stack.getItem();
+        if (stack.isEmpty()) return Poser.Swing.PUNCH;
+        if (item instanceof AxeItem) return Poser.Swing.CHOP;
+        if (item instanceof PickaxeItem || item instanceof HoeItem) return Poser.Swing.PICK;
+        if (item instanceof ShovelItem) return Poser.Swing.DIG;
+        if (!(item instanceof SwordItem)) return Poser.Swing.USE;
+        MotionState s = PLAYERS.computeIfAbsent(player, p -> new MotionState());
+        // Progress falling back means a new swing began; after a pause the combo starts over.
+        if (player.tickCount - s.swingTick > 30) s.swings = 0;
+        else if (progress + 0.3f < s.lastProgress) s.swings++;
+        s.lastProgress = progress;
+        s.swingTick = player.tickCount;
+        return s.swings % 2 == 0 ? Poser.Swing.SLASH : Poser.Swing.BACKHAND;
+    }
 
     static MotionState update(AbstractClientPlayer player) {
         MotionState s = PLAYERS.computeIfAbsent(player, p -> new MotionState());

@@ -69,6 +69,11 @@ public final class PlayerGeoModel extends GeoModel<AnimatedPlayer> {
         boolean rightMain = player.getMainArm() == HumanoidArm.RIGHT;
         s.attack = player.getAttackAnim(partial);
         s.attackRight = (player.swingingArm != InteractionHand.OFF_HAND) == rightMain;
+        if (s.attack > 0) {
+            ItemStack swung = player.getItemInHand(player.swingingArm == InteractionHand.OFF_HAND
+                    ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
+            s.swing = MotionState.swing(player, swung, s.attack);
+        }
         s.right = hold(player, rightMain ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
         s.left = hold(player, rightMain ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
         if (s.right == Poser.Hold.CROSSBOW_CHARGE || s.left == Poser.Hold.CROSSBOW_CHARGE) {

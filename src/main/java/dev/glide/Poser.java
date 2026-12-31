@@ -12,6 +12,8 @@ public final class Poser {
 
     public enum Hold { EMPTY, ITEM, BLOCK, BOW, CROSSBOW_CHARGE, CROSSBOW_HOLD, SPEAR, SPYGLASS, HORN, BRUSH, EAT }
 
+    public enum Swing { USE, PUNCH, SLASH, BACKHAND, CHOP, PICK, DIG }
+
     public static final class State {
         public float phase, amount, age;
         /** Blend weights, 0 to 1. */
@@ -26,6 +28,7 @@ public final class Poser {
         public float attack, charge;
         public boolean attackRight = true;
         public Hold right = Hold.EMPTY, left = Hold.EMPTY;
+        public Swing swing = Swing.USE;
     }
 
     private static final float PI = (float) Math.PI;
@@ -102,16 +105,37 @@ public final class Poser {
         twoHanded(s, right, left, bodyX, bodyY);
 
         if (s.attack > 0) {
-            // The same curve vanilla uses for swinging.
             float t = s.attack;
-            float twist = sin((float) Math.sqrt(t) * PI * 2) * 0.2f * (s.attackRight ? 1 : -1);
-            float eased = 1 - (1 - t) * (1 - t) * (1 - t) * (1 - t);
-            float chop = sin(eased * PI) * 1.2f + sin(t * PI) * (s.headPitch * -1 - 0.7f) * -0.75f;
             float[] arm = s.attackRight ? right : left;
-            bodyY -= twist;
-            arm[0] += chop;
-            arm[1] -= twist * 2;
-            arm[2] -= sin(t * PI) * 0.4f;
+            int side = s.attackRight ? 1 : -1;
+            if (s.swing == Swing.USE) {
+                // Placing and other items: the same curve vanilla uses.
+                float twist = sin((float) Math.sqrt(t) * PI * 2) * 0.2f * side;
+                float eased = 1 - (1 - t) * (1 - t) * (1 - t) * (1 - t);
+                float chop = sin(eased * PI) * 1.2f + sin(t * PI) * (s.headPitch * -1 - 0.7f) * -0.75f;
+                bodyY -= twist;
+                arm[0] += chop;
+                arm[1] -= twist * 2;
+                arm[2] -= sin(t * PI) * 0.4f;
+            } else {
+                // Wind up, strike, follow through. Strikes aim where the player looks.
+                float[][] keys = keys(s.swing);
+                float aim = s.headPitch * 0.6f;
+                arm[0] = track(t, keys, 1, arm[0], 1, aim);
+                arm[1] = track(t, keys, 2, arm[1], side, 0);
+                arm[2] = track(t, keys, 3, arm[2], side, 0);
+                arm[3] = track(t, keys, 4, arm[3], 1, 0);
+                bodyY += track(t, keys, 5, 0, side, 0);
+                bodyX += track(t, keys, 6, 0, 1, 0);
+                // A free hand helps with the axe and the shovel.
+                if ((s.swing == Swing.CHOP || s.swing == Swing.DIG) && (s.attackRight ? s.left : s.right) == Hold.EMPTY) {
+                    float[] other = s.attackRight ? left : right;
+                    other[0] = track(t, keys, 1, other[0], 1, aim - 0.15f);
+                    other[1] = track(t, keys, 2, other[1], 0, -0.6f * side);
+                    other[2] = track(t, keys, 3, other[2], 0, 0);
+                    other[3] = track(t, keys, 4, other[3], 0, 0.75f);
+                }
+            }
         }
 
         float[][] bones = new float[BONES.length][6];
@@ -219,6 +243,63 @@ public final class Poser {
             else high = middle;
         }
         return low;
+    }
+
+    /** Rows: time, arm pitch, yaw, roll, elbow, torso twist, torso lean. Right-handed. */
+    private static float[][] keys(Swing swing) {
+        return switch (swing) {
+            case SLASH -> new float[][] {{0.22f, 2.3f, -0.55f, 0.55f, 0.9f, -0.45f, 0.05f},
+                    {0.5f, 1.25f, 0.55f, 0.15f, 0.15f, 0.4f, -0.12f}, {0.7f, 0.65f, 0.9f, 0.05f, 0.35f, 0.5f, -0.1f}};
+            case BACKHAND -> new float[][] {{0.22f, 1.5f, 1.15f, 0, 1.3f, 0.45f, 0},
+                    {0.5f, 1.35f, 0.05f, 0.35f, 0.15f, -0.3f, -0.1f}, {0.7f, 1.15f, -0.65f, 0.65f, 0.2f, -0.45f, -0.08f}};
+            case CHOP -> new float[][] {{0.28f, 2.9f, -0.15f, 0.25f, 1.1f, -0.15f, 0.18f},
+                    {0.55f, 0.85f, 0.15f, 0.05f, 0.15f, 0.1f, -0.4f}, {0.72f, 0.6f, 0.15f, 0.05f, 0.3f, 0.08f, -0.38f}};
+            case PICK -> new float[][] {{0.25f, 2.75f, -0.2f, 0.3f, 0.8f, -0.25f, 0.1f},
+                    {0.55f, 0.75f, 0.2f, 0.05f, 0.25f, 0.2f, -0.25f}, {0.7f, 0.65f, 0.2f, 0.05f, 0.4f, 0.18f, -0.22f}};
+            case DIG -> new float[][] {{0.22f, 0.35f, 0.1f, 0.1f, 1.5f, -0.15f, -0.05f},
+                    {0.5f, 0.85f, 0.2f, 0, 0.1f, 0.12f, -0.35f}, {0.75f, 1.45f, 0.15f, 0.15f, 0.8f, 0, -0.05f}};
+            default -> new float[][] {{0.18f, 0.35f, 0, 0.2f, 1.9f, -0.3f, 0},
+                    {0.45f, 1.6f, 0.3f, 0, 0, 0.42f, -0.1f}, {0.65f, 1.4f, 0.3f, 0, 0.3f, 0.35f, -0.08f}};
+        };
+    }
+
+    /**
+     * First-person item motion for the right hand: {x, y, z} in blocks, then {pitch, yaw, roll} in degrees.
+     * Zero at both ends, so it joins up with vanilla's resting hand.
+     */
+    public static float[] firstPerson(Swing swing, float t) {
+        float[][] keys = switch (swing) {
+            case SLASH -> new float[][] {{0.2f, 0, 0.22f, 0, 5, 0, -15},
+                    {0.5f, -0.42f, 0.16f, -0.22f, -75, 30, -10}, {0.7f, -0.62f, -0.08f, -0.12f, -80, 35, 25}};
+            case BACKHAND -> new float[][] {{0.2f, -0.45f, 0.1f, -0.05f, -20, 35, 40},
+                    {0.5f, -0.2f, 0.12f, -0.22f, -65, 30, -10}, {0.7f, 0.08f, -0.02f, -0.08f, -55, 5, -45}};
+            case CHOP -> new float[][] {{0.28f, -0.1f, 0.34f, 0, 25, 0, -5},
+                    {0.55f, -0.25f, -0.05f, -0.25f, -80, 30, 0}, {0.72f, -0.25f, -0.15f, -0.2f, -70, 30, 0}};
+            case PICK -> new float[][] {{0.25f, -0.06f, 0.26f, 0, 20, 0, -8},
+                    {0.55f, -0.24f, 0, -0.22f, -70, 30, -5}, {0.7f, -0.24f, -0.08f, -0.18f, -60, 30, -5}};
+            default -> new float[][] {{0.22f, -0.1f, 0.08f, 0.1f, 10, 0, 0},
+                    {0.5f, -0.25f, 0, -0.3f, -60, 25, 0}, {0.75f, -0.2f, 0.18f, -0.1f, -15, 0, 20}};
+        };
+        float[] motion = new float[6];
+        for (int i = 0; i < 6; i++) motion[i] = track(t, keys, i + 1, 0, 1, 0);
+        return motion;
+    }
+
+    /** Eases through one column of the keys, starting and ending on the resting value. */
+    private static float track(float t, float[][] keys, int column, float rest, float scale, float offset) {
+        float fromTime = 0, from = rest;
+        for (float[] key : keys) {
+            float to = key[column] * scale + offset;
+            if (t < key[0]) return lerp(smooth((t - fromTime) / (key[0] - fromTime)), from, to);
+            fromTime = key[0];
+            from = to;
+        }
+        return lerp(smooth((t - fromTime) / (1 - fromTime)), from, rest);
+    }
+
+    private static float smooth(float v) {
+        v = clamp(v, 0, 1);
+        return v * v * (3 - 2 * v);
     }
 
     private static void rotate(float[] bone, float x, float y, float z) {
