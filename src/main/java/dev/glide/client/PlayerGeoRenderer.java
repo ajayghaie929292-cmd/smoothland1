@@ -2,9 +2,11 @@ package dev.glide.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -37,8 +39,12 @@ public final class PlayerGeoRenderer extends GeoReplacedEntityRenderer<AbstractC
             @Override
             protected void renderStackForBone(PoseStack pose, GeoBone bone, ItemStack stack, AnimatedPlayer animated,
                                               MultiBufferSource buffers, float partial, int light, int overlay) {
+                // Pass the real player, so bows, crossbows and shields show their in-use models.
+                AbstractClientPlayer player = PlayerGeoRenderer.this.currentEntity;
                 pose.mulPose(Axis.XP.rotationDegrees(-90f));
-                super.renderStackForBone(pose, bone, stack, animated, buffers, partial, light, overlay);
+                Minecraft.getInstance().getItemRenderer().renderStatic(player, stack,
+                        getTransformTypeForStack(bone, stack, animated), bone.getName().equals("left_item"),
+                        pose, buffers, player.level(), light, OverlayTexture.NO_OVERLAY, player.getId());
             }
         });
     }

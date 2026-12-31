@@ -11,7 +11,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/** Swaps in the jointed model while standing, walking or running. */
+/** Swaps in the jointed model while standing, walking, running or sneaking. */
 @Mod.EventBusSubscriber(modid = "nocubesglide", value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class PlayerRenderHandler {
     private static PlayerGeoRenderer wide, slim;
@@ -31,15 +31,20 @@ public final class PlayerRenderHandler {
     private static void onRender(RenderPlayerEvent.Pre event) {
         if (!(event.getEntity() instanceof AbstractClientPlayer player)) return;
         // Anything the new model can't show yet stays vanilla.
-        if (player.getPose() != Pose.STANDING || player.isPassenger() || player.isInvisible() || player.isSpectator()
-                || player.isDeadOrDying() || player.isUsingItem()) return;
+        Pose pose = player.getPose();
+        if ((pose != Pose.STANDING && pose != Pose.CROUCHING) || player.isPassenger() || player.isInvisible()
+                || player.isSpectator() || player.isDeadOrDying()) return;
         for (EquipmentSlot slot : EquipmentSlot.values()) {
             if (slot.getType() == EquipmentSlot.Type.ARMOR && !player.getItemBySlot(slot).isEmpty()) return;
         }
         float partial = event.getPartialTick();
         PlayerGeoRenderer renderer = "slim".equals(player.getModelName()) ? slim : wide;
+        event.getPoseStack().pushPose();
+        // Vanilla lowers a sneaking player; this model bends instead, so undo that.
+        if (player.isCrouching()) event.getPoseStack().translate(0, 0.125, 0);
         renderer.render(player, Mth.lerp(partial, player.yRotO, player.getYRot()), partial,
                 event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
+        event.getPoseStack().popPose();
         event.setCanceled(true);
     }
 }

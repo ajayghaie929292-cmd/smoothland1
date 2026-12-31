@@ -1,0 +1,238 @@
+package dev.glide;
+
+/**
+ * Turns a player's state into bone angles. Pure math, no Minecraft classes.
+ * GeckoLib directions: +x swings a hanging limb forward, +y turns left, +z moves a right-side limb outward.
+ */
+public final class Poser {
+    public static final int ROOT = 0, BODY = 1, HEAD = 2, RIGHT_ARM = 3, RIGHT_FOREARM = 4,
+            LEFT_ARM = 5, LEFT_FOREARM = 6, RIGHT_LEG = 7, RIGHT_SHIN = 8, LEFT_LEG = 9, LEFT_SHIN = 10;
+    public static final String[] BONES = {"root", "body", "head", "right_arm", "right_forearm", "left_arm",
+            "left_forearm", "right_leg", "right_shin", "left_leg", "left_shin"};
+
+    public enum Hold { EMPTY, ITEM, BLOCK, BOW, CROSSBOW_CHARGE, CROSSBOW_HOLD, SPEAR, SPYGLASS, HORN, BRUSH, EAT }
+
+    public static final class State {
+        public float phase, amount, age;
+        /** Blend weights, 0 to 1. */
+        public float sprint, crouch, air, flying, land;
+        /** +1 rising fast, -1 falling fast. */
+        public float rise;
+        /** +1 walking forwards, -1 backwards. */
+        public float direction = 1;
+        /** Ground under each foot, in model pixels above the player's own feet. */
+        public float groundRight, groundLeft;
+        public float headPitch, headYaw;
+        public float attack, charge;
+        public boolean attackRight = true;
+        public Hold right = Hold.EMPTY, left = Hold.EMPTY;
+    }
+
+    private static final float PI = (float) Math.PI;
+
+    /** Result per bone: {rotX, rotY, rotZ, posX, posY, posZ}. */
+    public static float[][] pose(State s) {
+        float a = s.amount, sin = sin(s.phase), cos = cos(s.phase);
+        float run = s.sprint * (1 - s.crouch);
+        float ground = 1 - s.air;
+        float up = Math.max(0, s.rise), down = Math.max(0, -s.rise);
+        float jump = s.air * (1 - s.flying), hover = s.air * s.flying;
+
+        // Legs swing about as far as vanilla's. The knee runs a little ahead of the hip,
+        // so it is already bent when the foot leaves the ground and straight when it lands.
+        float stride = lerp(run, 0.88f, 1.05f) * (1 - 0.45f * s.crouch) * a;
+        float kneeSwing = lerp(run, 1.0f, 1.45f) * (1 - 0.5f * s.crouch) * a;
+        float step = sin * s.direction, lead = sin(s.phase + 0.25f) * s.direction;
+        float rightThigh = -cos * stride, leftThigh = cos * stride;
+        float rightKnee = pos(lead) * kneeSwing + 0.3f * pos(-step) * pos(-cos) * a + 0.1f * run * a;
+        float leftKnee = pos(-lead) * kneeSwing + 0.3f * pos(step) * pos(cos) * a + 0.1f * run * a;
+
+        float squat = 0.16f * s.crouch + 0.55f * s.land;
+        float kneel = 0.34f * s.crouch + 1.1f * s.land;
+        rightThigh += squat;
+        leftThigh += squat;
+        rightKnee += kneel;
+        leftKnee += kneel;
+
+        // A jump draws one knee up and trails the other leg; falling reaches for the ground.
+        rightThigh = lerp(jump, rightThigh, 0.45f + 0.45f * up - 0.1f * down);
+        leftThigh = lerp(jump, leftThigh, -0.12f - 0.08f * up - 0.08f * down);
+        rightKnee = lerp(jump, rightKnee, 0.8f + 0.6f * up - 0.35f * down);
+        leftKnee = lerp(jump, leftKnee, 0.45f + 0.2f * up + 0.15f * down);
+        rightThigh = lerp(hover, rightThigh, 0.12f);
+        leftThigh = lerp(hover, leftThigh, -0.05f);
+        rightKnee = lerp(hover, rightKnee, 0.25f);
+        leftKnee = lerp(hover, leftKnee, 0.4f);
+
+        // Hips sink far enough to keep the lower foot on the ground.
+        float plant = Math.max(Math.max(s.crouch, s.land), lerp(run, 0.65f, 0.4f));
+        float lift = -Math.min(footHeight(rightThigh, rightKnee), footHeight(leftThigh, leftKnee)) * plant * ground;
+
+        // Each foot reaches for its own ground height (mostly while slow or standing).
+        float reach = ground * (1 - 0.65f * a);
+        float groundRight = s.groundRight * reach, groundLeft = s.groundLeft * reach;
+        float drop = clamp(Math.min(groundRight, groundLeft), -5, 0);
+        float rightFold = fold(rightThigh, rightKnee, Math.min(5, groundRight - drop));
+        float leftFold = fold(leftThigh, leftKnee, Math.min(5, groundLeft - drop));
+        rightThigh += rightFold;
+        rightKnee += 2 * rightFold;
+        leftThigh += leftFold;
+        leftKnee += 2 * leftFold;
+        lift += drop;
+
+        // Torso.
+        float bodyX = -(0.04f * a + 0.2f * run * a + 0.5f * s.crouch + 0.2f * s.land + jump * (0.05f + 0.07f * up));
+        float bodyY = cos * 0.09f * a * (1 - 0.5f * s.crouch) * ground;
+
+        // Arms: {pitch, yaw, roll, elbow}, relative to the torso.
+        float swing = lerp(run, 0.85f, 1.0f) * (1 - 0.4f * s.crouch) * a;
+        float breatheRoll = cos(s.age * 0.09f) * 0.04f + 0.05f, breathePitch = sin(s.age * 0.067f) * 0.04f;
+        float rightPitch = cos * swing + breathePitch, leftPitch = -cos * swing - breathePitch;
+        float rightElbow = 0.1f + 0.45f * pos(rightPitch) * (1 - run) + run * a * (0.75f + 0.15f * rightPitch);
+        float leftElbow = 0.1f + 0.45f * pos(leftPitch) * (1 - run) + run * a * (0.75f + 0.15f * leftPitch);
+        float elbowAir = 0.45f + 0.3f * up - 0.15f * down;
+        float out = breatheRoll + 0.06f * run + jump * (0.25f + 0.15f * up + 0.7f * down) + 0.12f * hover + 0.35f * s.land;
+        float[] right = {lerp(jump, rightPitch, 0.05f + 0.6f * up + 0.2f * down) + 0.1f * s.crouch + 0.3f * s.land,
+                0, out, lerp(jump, rightElbow, elbowAir) + 0.5f * s.land};
+        float[] left = {lerp(jump, leftPitch, 0.4f + 0.7f * up + 0.15f * down) + 0.1f * s.crouch + 0.3f * s.land,
+                0, -out, lerp(jump, leftElbow, elbowAir) + 0.5f * s.land};
+
+        hold(s, s.right, right, 1, bodyX, bodyY);
+        hold(s, s.left, left, -1, bodyX, bodyY);
+        twoHanded(s, right, left, bodyX, bodyY);
+
+        if (s.attack > 0) {
+            // The same curve vanilla uses for swinging.
+            float t = s.attack;
+            float twist = sin((float) Math.sqrt(t) * PI * 2) * 0.2f * (s.attackRight ? 1 : -1);
+            float eased = 1 - (1 - t) * (1 - t) * (1 - t) * (1 - t);
+            float chop = sin(eased * PI) * 1.2f + sin(t * PI) * (s.headPitch * -1 - 0.7f) * -0.75f;
+            float[] arm = s.attackRight ? right : left;
+            bodyY -= twist;
+            arm[0] += chop;
+            arm[1] -= twist * 2;
+            arm[2] -= sin(t * PI) * 0.4f;
+        }
+
+        float[][] bones = new float[BONES.length][6];
+        bones[ROOT][4] = lift;
+        // Sneaking as in vanilla: hips back and the upper body sunk onto the legs.
+        bones[ROOT][5] = 3f * s.crouch;
+        bones[BODY][4] = -2.5f * s.crouch;
+        rotate(bones[BODY], bodyX, bodyY, 0);
+        rotate(bones[HEAD], s.headPitch - bodyX, wrap(s.headYaw) - bodyY, 0);
+        rotate(bones[RIGHT_ARM], right[0], right[1], right[2]);
+        rotate(bones[RIGHT_FOREARM], right[3], 0, 0);
+        rotate(bones[LEFT_ARM], left[0], left[1], left[2]);
+        rotate(bones[LEFT_FOREARM], left[3], 0, 0);
+        rotate(bones[RIGHT_LEG], rightThigh, 0, 0);
+        rotate(bones[RIGHT_SHIN], -rightKnee, 0, 0);
+        rotate(bones[LEFT_LEG], leftThigh, 0, 0);
+        rotate(bones[LEFT_SHIN], -leftKnee, 0, 0);
+        return bones;
+    }
+
+    /** One-handed item poses. Angles are vanilla's; side is +1 for the right arm, -1 for the left. */
+    private static void hold(State s, Hold hold, float[] arm, int side, float bodyX, float bodyY) {
+        float x = -(arm[0] + bodyX), y, elbow = 0;
+        float headX = -s.headPitch, headY = -wrap(s.headYaw);
+        switch (hold) {
+            case ITEM -> { x = x * 0.5f - PI / 10; y = 0; elbow = 0.15f; }
+            case BLOCK -> { x = x * 0.5f - 0.94f; y = -side * PI / 6; }
+            case SPEAR -> { x = x * 0.5f - PI; y = 0; }
+            case BRUSH -> { x = x * 0.5f - PI / 5; y = 0; }
+            case HORN -> { x = clamp(headX, -1.2f, 1.2f) - 1.48f; y = headY - side * PI / 6; }
+            case SPYGLASS -> { x = clamp(headX - 1.92f - 0.26f * s.crouch, -2.4f, 3.3f); y = headY - side * 0.26f; }
+            case EAT -> {
+                // Hand to mouth, with a small chewing movement.
+                arm[0] = 1.1f - bodyX;
+                arm[1] = side * 0.75f;
+                arm[2] = 0;
+                arm[3] = 1.0f + sin(s.age * 1.7f) * 0.1f;
+                return;
+            }
+            default -> { return; }
+        }
+        arm[0] = -x - bodyX;
+        arm[1] = -y - bodyY;
+        arm[2] *= 0.3f;
+        arm[3] = elbow;
+    }
+
+    /** Bows and crossbows move both arms. */
+    private static void twoHanded(State s, float[] right, float[] left, float bodyX, float bodyY) {
+        boolean main = s.right == Hold.BOW || s.right == Hold.CROSSBOW_CHARGE || s.right == Hold.CROSSBOW_HOLD;
+        Hold hold = main ? s.right : s.left;
+        float headX = -s.headPitch, headY = -wrap(s.headYaw);
+        float rightX, rightY, leftX, leftY;
+        if (hold == Hold.BOW) {
+            rightX = leftX = -PI / 2 + headX;
+            rightY = -0.1f + headY - (main ? 0 : 0.4f);
+            leftY = 0.1f + headY + (main ? 0.4f : 0);
+        } else if (hold == Hold.CROSSBOW_HOLD) {
+            float primaryX = -PI / 2 + headX + 0.1f, otherX = -1.5f + headX;
+            float primaryY = (main ? -0.3f : 0.3f) + headY, otherY = (main ? 0.6f : -0.6f) + headY;
+            rightX = main ? primaryX : otherX;
+            leftX = main ? otherX : primaryX;
+            rightY = main ? primaryY : otherY;
+            leftY = main ? otherY : primaryY;
+        } else if (hold == Hold.CROSSBOW_CHARGE) {
+            float primaryX = -0.97f, otherX = lerp(s.charge, -0.97f, -PI / 2);
+            float primaryY = main ? -0.8f : 0.8f, otherY = lerp(s.charge, 0.4f, 0.85f) * (main ? 1 : -1);
+            rightX = main ? primaryX : otherX;
+            leftX = main ? otherX : primaryX;
+            rightY = main ? primaryY : otherY;
+            leftY = main ? otherY : primaryY;
+        } else {
+            return;
+        }
+        right[0] = -rightX - bodyX;
+        right[1] = -rightY - bodyY;
+        left[0] = -leftX - bodyX;
+        left[1] = -leftY - bodyY;
+        right[2] = right[3] = left[2] = left[3] = 0;
+    }
+
+    /**
+     * Height of the lowest corner of a foot, in pixels. The leg is two 6 pixel boxes, 4 deep;
+     * the hip turns about its middle and the knee about its front face.
+     */
+    public static float footHeight(float thigh, float knee) {
+        float lowest = Float.MAX_VALUE;
+        for (int z = 0; z <= 4; z += 4) {
+            float shinY = -6 * cos(-knee) - z * sin(-knee);
+            float shinZ = -6 * sin(-knee) + z * cos(-knee);
+            float y = 6 + shinY - 12, back = -2 + shinZ;
+            lowest = Math.min(lowest, 12 + y * cos(thigh) - back * sin(thigh));
+        }
+        return lowest;
+    }
+
+    /** Extra hip angle (knee takes twice as much) that raises the foot by this many pixels. */
+    private static float fold(float thigh, float knee, float raise) {
+        if (raise <= 0.01f) return 0;
+        float target = footHeight(thigh, knee) + raise;
+        float low = 0, high = 1.3f;
+        for (int i = 0; i < 16; i++) {
+            float middle = (low + high) / 2;
+            if (footHeight(thigh + middle, knee + 2 * middle) < target) low = middle;
+            else high = middle;
+        }
+        return low;
+    }
+
+    private static void rotate(float[] bone, float x, float y, float z) {
+        bone[0] = x;
+        bone[1] = y;
+        bone[2] = z;
+    }
+
+    private static float sin(float v) { return (float) Math.sin(v); }
+    private static float cos(float v) { return (float) Math.cos(v); }
+    private static float pos(float v) { return Math.max(0, v); }
+    private static float lerp(float t, float a, float b) { return a + (b - a) * t; }
+    private static float clamp(float v, float min, float max) { return Math.max(min, Math.min(max, v)); }
+    private static float wrap(float v) { return (float) Math.IEEEremainder(v, Math.PI * 2); }
+
+    private Poser() {}
+}
