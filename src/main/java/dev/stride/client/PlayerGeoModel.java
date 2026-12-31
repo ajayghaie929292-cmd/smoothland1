@@ -92,6 +92,9 @@ public final class PlayerGeoModel extends GeoModel<AnimatedPlayer> {
             s.recoil = motion.recoil;
             s.reload = motion.reload;
             s.reloadTime = motion.reloadTime;
+            s.reloadProgress = motion.reloadProgress;
+            s.shells = motion.gun.shells;
+            s.side = motion.side;
             s.bolt = motion.bolt;
             s.draw = motion.draw;
             s.stab = motion.stab;

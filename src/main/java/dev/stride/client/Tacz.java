@@ -6,21 +6,48 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.fml.ModList;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Optional;
 
 /** Reads gun state from TaCZ by reflection, so the mod stays optional. */
 final class Tacz {
-    /** What the player is doing with a gun. kind: 0 none, 1 long gun, 2 pistol. */
+    /** What the player is doing with a gun. kind: 0 none, 1 long gun, 2 pistol, 3 minigun. */
     static final class Gun {
         int kind;
         float aim;
-        boolean reloading, bolting;
-        long shot, melee, draw;
+        boolean reloading, bolting, shells;
+        long shot, melee, draw, fired, reloadLeft;
     }
 
     private static boolean usable = ModList.get().isLoaded("tacz");
-    private static Method gunOf, gunId, index, operator;
+    private static Method gunOf, gunId, index, operator, displayOf;
+    private static Field shots, holder;
+
+    /** A private or public static field that older or newer TaCZ versions may not have. */
+    private static Field field(String type, String name) {
+        try {
+            Field field = Class.forName(type).getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            com.mojang.logging.LogUtils.getLogger().warn("Stride: no TaCZ field " + name, e);
+            return null;
+        }
+    }
+
+    /**
+     * Tells TaCZ whose gun is about to be drawn, as its own hook on the vanilla item layer does.
+     * Without this it draws no third-person muzzle flash. Pass null afterwards.
+     */
+    static void drawingFor(LivingEntity entity) {
+        if (holder == null) return;
+        try {
+            holder.set(null, entity);
+        } catch (IllegalAccessException e) {
+            holder = null;
+        }
+    }
 
     static Gun read(AbstractClientPlayer player) {
         Gun gun = new Gun();
@@ -31,6 +58,9 @@ final class Tacz {
                 gunOf = item.getMethod("getIGunOrNull", ItemStack.class);
                 gunId = item.getMethod("getGunId", ItemStack.class);
                 index = Class.forName("com.tacz.guns.api.TimelessAPI").getMethod("getClientGunIndex", ResourceLocation.class);
+                displayOf = Class.forName("com.tacz.guns.api.TimelessAPI").getMethod("getGunDisplay", ItemStack.class);
+                shots = field("com.tacz.guns.client.model.functional.MuzzleFlashRender", "TP_SHOOT_TIMESTAMPS");
+                holder = field("com.tacz.guns.client.particle.ThirdPersonMuzzleParticleManager", "currentEntity");
                 operator = Class.forName("com.tacz.guns.api.entity.IGunOperator")
                         .getMethod("fromLivingEntity", LivingEntity.class);
             }
@@ -39,14 +69,25 @@ final class Tacz {
             if (iGun == null) return gun;
             gun.kind = 1;
             Optional<?> found = (Optional<?>) index.invoke(null, gunId.invoke(iGun, stack));
-            if (found.isPresent() && "pistol".equals(call(found.get(), "getType"))) gun.kind = 2;
+            if (found.isPresent()) {
+                String type = (String) call(found.get(), "getType");
+                if ("pistol".equals(type)) gun.kind = 2;
+                gun.shells = "shotgun".equals(type);
+            }
+            // TaCZ says how each gun is meant to be carried; miniguns hang at the hip.
+            Optional<?> display = (Optional<?>) displayOf.invoke(null, stack);
+            if (display.isPresent() && "minigun".equals(call(display.get(), "getThirdPersonAnimation"))) gun.kind = 3;
+            Long fired = shots == null ? null : (Long) ((java.util.Map<?, ?>) shots.get(null)).get(player);
+            if (fired != null) gun.fired = fired;
             Object state = operator.invoke(null, player);
             gun.aim = (Float) call(state, "getSynAimingProgress");
             gun.bolting = (Boolean) call(state, "getSynIsBolting");
             gun.shot = (Long) call(state, "getSynShootCoolDown");
             gun.melee = (Long) call(state, "getSynMeleeCoolDown");
             gun.draw = (Long) call(state, "getSynDrawCoolDown");
-            Object reload = call(call(state, "getSynReloadState"), "getStateType");
+            Object reloadState = call(state, "getSynReloadState");
+            gun.reloadLeft = (Long) call(reloadState, "getCountDown");
+            Object reload = call(reloadState, "getStateType");
             gun.reloading = (Boolean) call(reload, "isReloading");
         } catch (ReflectiveOperationException | RuntimeException e) {
             usable = false; // a TaCZ version with a different API: guns just look like other items

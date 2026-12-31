@@ -41,21 +41,35 @@ final class MotionState {
     private int swings, swingTick;
 
     Tacz.Gun gun = new Tacz.Gun();
-    float aim, recoil, reload, reloadTime, bolt, draw, stab;
-    private long lastShot, lastMelee;
+    float aim, recoil, reload, reloadTime, reloadProgress, bolt, draw, stab, side = 1;
+    private float kick;
+    private long lastShot, lastMelee, lastFired;
 
     private void readGun(AbstractClientPlayer player, float dt, boolean snap) {
         gun = Tacz.read(player);
         aim = ease(aim, gun.aim, 20, dt, snap);
-        // The cooldown jumping up means a new shot.
-        recoil *= (float) Math.exp(-14 * dt);
-        if (!snap && gun.shot > lastShot + 10) recoil = 1;
+        // A new shot time from TaCZ, or failing that the cooldown jumping up.
+        boolean shot = !snap && (gun.fired != 0 && gun.fired != lastFired || gun.shot > lastShot + 10);
+        lastFired = gun.fired != 0 ? gun.fired : lastFired;
         lastShot = gun.shot;
+        if (shot) {
+            kick = Math.min(1.25f, kick * 0.5f + 1);
+            side = -side;
+        }
+        kick *= (float) Math.exp(-11 * dt);
+        // Fast out, softer back.
+        recoil = ease(recoil, kick, kick > recoil ? 55 : 18, dt, snap);
         if (gun.melee > lastMelee + 10) stab = 0.01f;
         lastMelee = gun.melee;
         stab = ease(stab, gun.melee > 250 ? 1 : 0, 18, dt, snap);
         reload = ease(reload, gun.reloading ? 1 : 0, 10, dt, snap);
-        reloadTime = gun.reloading ? reloadTime + dt : reload > 0.02f ? reloadTime : 0;
+        if (gun.reloading) {
+            reloadTime += dt;
+            float total = reloadTime + gun.reloadLeft / 1000f;
+            reloadProgress = gun.reloadLeft > 0 ? reloadTime / total : Math.min(1, reloadTime / 2.2f);
+        } else if (reload < 0.02f) {
+            reloadTime = reloadProgress = 0;
+        }
         bolt = ease(bolt, gun.bolting ? 1 : 0, 14, dt, snap);
         draw = ease(draw, gun.draw > 100 ? 1 : 0, 12, dt, snap);
     }

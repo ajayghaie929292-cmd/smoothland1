@@ -33,10 +33,11 @@ public final class Poser {
         public float lean, bank;
         /** Progress through a landing roll, 0 to 1. */
         public float roll;
-        /** A gun in the right hand: 0 none, 1 long gun, 2 pistol. */
+        /** A gun in the right hand: 0 none, 1 long gun, 2 pistol, 3 minigun. */
         public int gun;
         /** Gun blends, 0 to 1; reloadTime is seconds into a reload. */
-        public float aim, recoil, reload, reloadTime, bolt, draw, stab;
+        public float aim, recoil, reload, reloadTime, reloadProgress, bolt, draw, stab, side;
+        public boolean shells;
     }
 
     private static final float PI = (float) Math.PI;
@@ -122,7 +123,10 @@ public final class Poser {
         hold(s, s.left, left, -1, bodyX, bodyY);
         twoHanded(s, right, left, bodyX, bodyY);
 
-        if (s.gun > 0) bodyY = gun(s, right, left, bodyX, bodyY, run);
+        if (s.gun > 0) {
+            bodyX += 0.07f * s.recoil - 0.08f * s.reload;
+            bodyY = gun(s, right, left, bodyX, bodyY, run);
+        }
 
         if (s.attack > 0 && s.gun == 0) {
             float t = s.attack;
@@ -173,9 +177,15 @@ public final class Poser {
         // Sneaking as in vanilla: hips back and the upper body sunk onto the legs.
         bones[ROOT][5] = 3f * s.crouch - 5 - 17 * sin(spin) + 5 * cos(spin);
         rotate(bones[ROOT], s.lean + spin, 0, s.bank);
+        if (s.gun > 0) {
+            // Shoulders shoved back by each shot.
+            float back = (s.gun == 2 ? 0.5f : 1.3f) * s.recoil;
+            bones[RIGHT_ARM][5] = back;
+            bones[LEFT_ARM][5] = back * 0.7f;
+        }
         bones[BODY][4] = -2.5f * s.crouch;
         rotate(bones[BODY], bodyX, bodyY, 0);
-        rotate(bones[HEAD], s.headPitch - bodyX - 0.7f * s.lean - 0.5f * tuck - 0.25f * s.reload, wrap(s.headYaw) - bodyY, -0.7f * s.bank);
+        rotate(bones[HEAD], s.headPitch - bodyX - 0.7f * s.lean - 0.5f * tuck - 0.3f * s.reload, wrap(s.headYaw) - bodyY, -0.7f * s.bank);
         rotate(bones[RIGHT_ARM], right[0], right[1], right[2]);
         rotate(bones[RIGHT_FOREARM], right[3], 0, 0);
         rotate(bones[LEFT_ARM], left[0], left[1], left[2]);
@@ -189,46 +199,69 @@ public final class Poser {
 
     /** Both arms on a gun. Arms are {pitch, yaw, roll, elbow}; returns the torso twist. */
     private static float gun(State s, float[] right, float[] left, float bodyX, float bodyY, float run) {
-        boolean pistol = s.gun == 2;
+        boolean pistol = s.gun == 2, heavy = s.gun == 3;
         float look = s.headPitch, turn = wrap(s.headYaw), bob = sin(s.phase * 2) * 0.08f * s.amount;
-        // Low ready.
-        float[] r = pistol ? new float[] {0.25f, 0.15f, 0.05f, 0.85f} : new float[] {0.35f, 0.3f, 0.05f, 0.9f};
-        float[] l = pistol ? new float[] {0.5f, -0.6f, 0, 0.7f} : new float[] {0.85f, -0.75f, 0, 0.55f};
-        // Running: a long gun goes across the chest, a pistol pumps with the arm.
-        if (pistol) {
-            blend(r, run, right[0], 0, 0.1f, 1.3f);
-            blend(l, run, left[0], left[1], left[2], left[3]);
-        } else {
-            blend(r, run, 0.2f + bob, 0.55f, 0.1f, 1.35f);
-            blend(l, run, 0.75f + bob, -0.7f, 0, 1.0f);
-        }
-        // Aiming: the forearm comes level with the line of sight.
+        float[] r, l;
+        // Recoil pushes through the other poses, so firing always raises the gun.
         float aim = Math.max(s.aim, Math.min(1, s.recoil * 3));
-        if (pistol) {
-            blend(r, aim, 1.45f + look, 0.2f + turn, 0, 0.12f);
-            blend(l, aim, 1.4f + look, -0.55f + turn, 0, 0.18f);
+        if (heavy) {
+            // TaCZ models miniguns to point forward from a hanging arm: carried at the hip.
+            r = new float[] {0.05f + look, 0.1f + turn, 0.12f, 0.1f};
+            l = new float[] {0.65f + 0.6f * look, -0.8f + turn, 0, 0.8f};
+            r[0] += bob * 0.5f;
+            l[0] += bob * 0.5f;
         } else {
-            blend(r, aim, 0.75f + look, 0.25f + turn, 0.1f, 0.82f);
-            blend(l, aim, 1.25f + look, -0.75f + turn, 0, 0.35f);
+            // Low ready.
+            r = pistol ? new float[] {0.35f, 0.35f, 0, 0.85f} : new float[] {0.35f, 0.3f, 0.05f, 0.9f};
+            l = pistol ? new float[] {0.45f, -0.75f, 0, 0.8f} : new float[] {0.85f, -0.75f, 0, 0.55f};
+            // Running: a long gun goes across the chest, a pistol pumps with the arm.
+            if (pistol) {
+                blend(r, run, right[0], 0, 0.1f, 1.3f);
+                blend(l, run, left[0], left[1], left[2], left[3]);
+            } else {
+                blend(r, run, 0.2f + bob, 0.55f, 0.1f, 1.35f);
+                blend(l, run, 0.75f + bob, -0.7f, 0, 1.0f);
+            }
+            // Aiming: the forearm comes level with the line of sight.
+            if (pistol) {
+                blend(r, aim, 1.47f + look, 0.33f + turn, 0, 0.1f);
+                blend(l, aim, 1.3f + look, -0.62f + turn, 0, 0.3f);
+            } else {
+                blend(r, aim, 0.75f + look, 0.25f + turn, 0.1f, 0.82f);
+                blend(l, aim, 1.25f + look, -0.75f + turn, 0, 0.35f);
+            }
         }
-        // Reload: gun drawn in, the other hand goes to the belt for a magazine and back.
-        float reach = 0.5f - 0.5f * cos(s.reloadTime * 5);
-        blend(r, s.reload, 0.55f, 0.35f, 0.1f, 1.05f);
-        blend(l, s.reload, lerp(reach, 0.95f, 0.05f), lerp(reach, -0.75f, -0.1f), 0, lerp(reach, 0.85f, 0.45f));
+        if (s.reload > 0) reload(s, r, l);
         // Working the bolt.
         blend(l, s.bolt, 1.0f, -0.8f, 0, 0.7f);
         r[3] += 0.55f * s.bolt * (0.5f - 0.5f * cos(s.age * 1.6f));
         // Butt stroke.
         blend(r, s.stab, 1.5f, 0.45f, 0, 0.1f);
         blend(l, s.stab, 1.35f, -0.5f, 0, 0.3f);
-        // Taking it out, then the kick of each shot.
+        // Taking it out.
         blend(r, s.draw, 0, 0, 0.1f, 0.4f);
         blend(l, s.draw, 0.2f, -0.2f, 0, 0.3f);
-        r[0] += (pistol ? 0.35f : 0.12f) * s.recoil;
-        l[0] += (pistol ? 0.3f : 0.1f) * s.recoil;
-        r[3] += 0.18f * s.recoil;
+        // The kick: a pistol flips up, a long gun drives into the shoulder, each shot a little to one side.
+        float kick = s.recoil, jitter = s.side * kick;
+        if (pistol) {
+            r[0] += 0.22f * kick;
+            l[0] += 0.18f * kick;
+            r[3] += 0.4f * kick;
+            l[3] += 0.3f * kick;
+        } else if (heavy) {
+            r[0] += 0.07f * kick;
+            l[0] += 0.07f * kick;
+        } else {
+            r[0] += 0.05f * kick;
+            l[0] += 0.09f * kick;
+            r[3] += 0.2f * kick;
+            l[3] += 0.12f * kick;
+        }
+        r[1] += 0.05f * jitter;
+        l[1] += 0.05f * jitter;
 
-        float twist = (pistol ? -0.05f : -0.3f) * aim + 0.3f * s.stab + bodyY * (1 - aim);
+        float twist = heavy ? -0.55f : (pistol ? -0.05f : -0.3f) * aim + bodyY * (1 - aim);
+        twist += 0.3f * s.stab - (pistol ? 0.03f : 0.09f) * kick + 0.02f * jitter;
         for (int i = 0; i < 4; i++) {
             right[i] = r[i];
             left[i] = l[i];
@@ -239,6 +272,46 @@ public final class Poser {
         right[1] -= twist;
         left[1] -= twist;
         return twist;
+    }
+
+    /** Magazine change (or shell by shell), timed to the gun's own reload length. */
+    private static void reload(State s, float[] r, float[] l) {
+        boolean pistol = s.gun == 2;
+        float p = s.reloadProgress, w = s.reload;
+        // Gun turned in toward the chest where both hands can work on it.
+        float[] grip = pistol ? new float[] {0.6f, 0.45f, -0.1f, 1.25f} : new float[] {0.45f, 0.45f, -0.15f, 1.15f};
+        if (s.gun != 3) blend(r, w, grip[0], grip[1], grip[2], grip[3]);
+        float[] port = pistol ? new float[] {0.6f, -0.65f, 0, 1.0f} : new float[] {0.75f, -0.75f, 0, 0.75f};
+        float[] belt = {-0.15f, 0.15f, -0.1f, 1.15f};
+        float[] hand;
+        if (s.shells) {
+            // One shell after another: belt, loading port, belt.
+            float c = 0.5f - 0.5f * cos(s.reloadTime * 11);
+            hand = mix(belt, port, smooth(c));
+            r[0] += 0.05f * pos(c - 0.8f) * 5;
+        } else {
+            float[] pull = {0.3f, -0.45f, 0, 0.35f};
+            float[] slap = {port[0] + 0.25f, port[1], 0, port[3] - 0.3f};
+            float[] rack = {1.15f, -0.55f, 0, 1.1f};
+            float[] back = {0.8f, -0.35f, 0.15f, 1.9f};
+            float[][] keys = {port, port, pull, belt, belt, port, slap, rack, back, port};
+            float[] at = {0, 0.12f, 0.24f, 0.36f, 0.46f, 0.64f, 0.71f, 0.8f, 0.89f, 1};
+            int i = 0;
+            while (i < at.length - 2 && p > at[i + 1]) i++;
+            hand = mix(keys[i], keys[i + 1], smooth((p - at[i]) / (at[i + 1] - at[i])));
+            // The gun jolts as the magazine seats and as the action is pulled.
+            float jolt = pos(1 - Math.abs(p - 0.71f) * 18) + pos(1 - Math.abs(p - 0.89f) * 18);
+            r[0] += 0.18f * jolt * w;
+            // It tips over to drop the old magazine.
+            r[2] -= 0.25f * smooth(p * 6) * smooth((0.75f - p) * 6) * w;
+        }
+        blend(l, w, hand[0], hand[1], hand[2], hand[3]);
+    }
+
+    private static float[] mix(float[] a, float[] b, float t) {
+        float[] out = new float[4];
+        for (int i = 0; i < 4; i++) out[i] = lerp(t, a[i], b[i]);
+        return out;
     }
 
     private static void blend(float[] arm, float t, float pitch, float yaw, float roll, float elbow) {
