@@ -1,6 +1,6 @@
-package dev.glide.client;
+package dev.stride.client;
 
-import dev.glide.Poser;
+import dev.stride.Poser;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -20,7 +20,7 @@ public final class PlayerGeoModel extends GeoModel<AnimatedPlayer> {
     private final ResourceLocation geometry;
 
     public PlayerGeoModel(boolean slim) {
-        geometry = new ResourceLocation("nocubesglide", slim ? "geo/player_slim.geo.json" : "geo/player.geo.json");
+        geometry = new ResourceLocation("stride", slim ? "geo/player_slim.geo.json" : "geo/player.geo.json");
     }
 
     @Override
@@ -35,7 +35,7 @@ public final class PlayerGeoModel extends GeoModel<AnimatedPlayer> {
 
     @Override
     public ResourceLocation getAnimationResource(AnimatedPlayer animatable) {
-        return new ResourceLocation("nocubesglide", "animations/player.animation.json");
+        return new ResourceLocation("stride", "animations/player.animation.json");
     }
 
     @Override
@@ -43,7 +43,7 @@ public final class PlayerGeoModel extends GeoModel<AnimatedPlayer> {
         Entity entity = state.getData(DataTickets.ENTITY);
         if (!(entity instanceof AbstractClientPlayer player)) return;
         float partial = state.getPartialTick();
-        MotionState motion = MotionState.update(player);
+        MotionState motion = MotionState.get(player);
 
         Poser.State s = new Poser.State();
         // Same rhythm as vanilla: driven by the distance walked.
@@ -59,6 +59,11 @@ public final class PlayerGeoModel extends GeoModel<AnimatedPlayer> {
         s.direction = motion.direction;
         s.groundRight = motion.groundRight;
         s.groundLeft = motion.groundLeft;
+        if (!PlayerRenderHandler.preview) {
+            s.lean = motion.lean;
+            s.bank = motion.bank;
+            s.roll = motion.roll;
+        }
 
         EntityModelData look = state.getData(DataTickets.ENTITY_MODEL_DATA);
         if (look != null) {

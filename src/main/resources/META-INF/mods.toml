@@ -3,19 +3,13 @@ loaderVersion="[47,)"
 license="MIT"
 
 [[mods]]
-modId="nocubesglide"
-version="0.7.0"
-displayName="NoCubes Glide"
-description="Weighted, smoother walking for NoCubes."
+modId="stride"
+version="1.0.0"
+displayName="Stride"
+description="Weighted third-person movement and jointed player animations."
+displayTest="IGNORE_SERVER_VERSION"
 
-[[dependencies.nocubesglide]]
-modId="nocubes"
-mandatory=true
-versionRange="[1.20.1-0.5.2,)"
-ordering="AFTER"
-side="BOTH"
-
-[[dependencies.nocubesglide]]
+[[dependencies.stride]]
 modId="geckolib"
 mandatory=true
 versionRange="[4.4,)"

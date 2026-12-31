@@ -1,3 +1,11 @@
-# NoCubes Glide (Forge 1.20.1)
+# Stride (Forge 1.20.1)
 
-Add-on for NoCubes: gliding camera and a GeckoLib player with vanilla-style walk, run, sneak and jump, knees, elbows, item poses, foot placement, and per-tool swing animations (first and third person). Wearing armor shows the vanilla model. Needs NoCubes and GeckoLib 4.4+. Not yet tested in game.
+Weighted, GTA-style movement and jointed player animations. Needs GeckoLib 4.4+. NoCubes is not needed.
+
+- Speed builds up and dies down; turning around means braking first.
+- The body turns towards where you walk, leans when starting and braking, and banks into turns.
+- Hard landings at a run become a roll.
+- Over-the-shoulder camera in third person.
+- Keys: hold Left Alt to walk slowly, K turns the movement and shoulder camera off and on.
+
+Do not install it together with NoCubes Glide. Not yet tested in game.

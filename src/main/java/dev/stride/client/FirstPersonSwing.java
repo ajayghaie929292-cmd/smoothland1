@@ -1,8 +1,8 @@
-package dev.glide.client;
+package dev.stride.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import dev.glide.Poser;
+import dev.stride.Poser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.InteractionHand;
@@ -15,7 +15,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /** Slashes, chops and digs for the held item in first person. Everything else stays vanilla. */
-@Mod.EventBusSubscriber(modid = "nocubesglide", value = Dist.CLIENT)
+@Mod.EventBusSubscriber(modid = "stride", value = Dist.CLIENT)
 public final class FirstPersonSwing {
     @SubscribeEvent
     public static void onHand(RenderHandEvent event) {

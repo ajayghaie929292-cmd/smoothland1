@@ -1,9 +1,9 @@
 {
   "required": true,
   "minVersion": "0.8",
-  "package": "dev.glide.mixin",
+  "package": "dev.stride.mixin",
   "compatibilityLevel": "JAVA_17",
-  "refmap": "nocubesglide.refmap.json",
+  "refmap": "stride.refmap.json",
   "mixins": [],
   "client": ["CameraMixin"],
   "injectors": { "defaultRequire": 1 }

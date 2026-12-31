@@ -1,4 +1,4 @@
-package dev.glide;
+package dev.stride;
 
 /**
  * Turns a player's state into bone angles. Pure math, no Minecraft classes.
@@ -29,6 +29,10 @@ public final class Poser {
         public boolean attackRight = true;
         public Hold right = Hold.EMPTY, left = Hold.EMPTY;
         public Swing swing = Swing.USE;
+        /** Body weight: tipping back (+) or forward (-), and banking into a turn, in radians. */
+        public float lean, bank;
+        /** Progress through a landing roll, 0 to 1. */
+        public float roll;
     }
 
     private static final float PI = (float) Math.PI;
@@ -40,6 +44,9 @@ public final class Poser {
         float ground = 1 - s.air;
         float up = Math.max(0, s.rise), down = Math.max(0, -s.rise);
         float jump = s.air * (1 - s.flying), hover = s.air * s.flying;
+        float jog = clamp((a - 0.45f) / 0.35f, 0, 1) * (1 - s.crouch), bent = Math.max(jog, run);
+        // How tightly a landing roll has the body curled.
+        float tuck = s.roll > 0 ? Math.min(1, 1.6f * sin(PI * s.roll)) : 0;
 
         // Legs swing about as far as vanilla's. The knee runs a little ahead of the hip,
         // so it is already bent when the foot leaves the ground and straight when it lands.
@@ -67,12 +74,19 @@ public final class Poser {
         rightKnee = lerp(hover, rightKnee, 0.25f);
         leftKnee = lerp(hover, leftKnee, 0.4f);
 
+        // Braking hard puts one foot out in front to catch the weight.
+        float brake = clamp((s.lean - 0.04f) / 0.14f, 0, 1) * ground * (1 - s.crouch);
+        rightThigh = lerp(tuck, lerp(brake, rightThigh, 0.55f), 1.5f);
+        rightKnee = lerp(tuck, lerp(brake, rightKnee, 0.15f), 2.2f);
+        leftThigh = lerp(tuck, lerp(brake, leftThigh, -0.2f), 1.7f);
+        leftKnee = lerp(tuck, lerp(brake, leftKnee, 0.7f), 2.0f);
+
         // Hips sink far enough to keep the lower foot on the ground.
-        float plant = Math.max(Math.max(s.crouch, s.land), lerp(run, 0.65f, 0.4f));
-        float lift = -Math.min(footHeight(rightThigh, rightKnee), footHeight(leftThigh, leftKnee)) * plant * ground;
+        float plant = Math.max(Math.max(s.crouch, Math.max(s.land, brake)), lerp(run, 0.65f, 0.4f));
+        float lift = -Math.min(footHeight(rightThigh, rightKnee), footHeight(leftThigh, leftKnee)) * plant * ground * (1 - tuck);
 
         // Each foot reaches for its own ground height (mostly while slow or standing).
-        float reach = ground * (1 - 0.65f * a);
+        float reach = ground * (1 - 0.65f * a) * (1 - tuck);
         float groundRight = s.groundRight * reach, groundLeft = s.groundLeft * reach;
         float drop = clamp(Math.min(groundRight, groundLeft), -5, 0);
         float rightFold = fold(rightThigh, rightKnee, Math.min(5, groundRight - drop));
@@ -84,15 +98,15 @@ public final class Poser {
         lift += drop;
 
         // Torso.
-        float bodyX = -(0.04f * a + 0.2f * run * a + 0.5f * s.crouch + 0.2f * s.land + jump * (0.05f + 0.07f * up));
+        float bodyX = -(0.04f * a + 0.06f * jog * a + 0.3f * run * a + 0.5f * s.crouch + 0.2f * s.land + jump * (0.05f + 0.07f * up));
         float bodyY = cos * 0.09f * a * (1 - 0.5f * s.crouch) * ground;
 
         // Arms: {pitch, yaw, roll, elbow}, relative to the torso.
-        float swing = lerp(run, 0.85f, 1.0f) * (1 - 0.4f * s.crouch) * a;
+        float swing = lerp(run, 0.85f, 1.05f) * (1 - 0.4f * s.crouch) * a;
         float breatheRoll = cos(s.age * 0.09f) * 0.04f + 0.05f, breathePitch = sin(s.age * 0.067f) * 0.04f;
         float rightPitch = cos * swing + breathePitch, leftPitch = -cos * swing - breathePitch;
-        float rightElbow = 0.1f + 0.45f * pos(rightPitch) * (1 - run) + run * a * (0.75f + 0.15f * rightPitch);
-        float leftElbow = 0.1f + 0.45f * pos(leftPitch) * (1 - run) + run * a * (0.75f + 0.15f * leftPitch);
+        float rightElbow = lerp(bent, 0.1f + 0.45f * pos(rightPitch), lerp(run, 0.75f, 1.0f) + 0.18f * rightPitch);
+        float leftElbow = lerp(bent, 0.1f + 0.45f * pos(leftPitch), lerp(run, 0.75f, 1.0f) + 0.18f * leftPitch);
         float elbowAir = 0.45f + 0.3f * up - 0.15f * down;
         float out = breatheRoll + 0.06f * run + jump * (0.25f + 0.15f * up + 0.7f * down) + 0.12f * hover + 0.35f * s.land;
         float[] right = {lerp(jump, rightPitch, 0.05f + 0.6f * up + 0.2f * down) + 0.1f * s.crouch + 0.3f * s.land,
@@ -138,13 +152,24 @@ public final class Poser {
             }
         }
 
+        if (tuck > 0) {
+            bodyX = lerp(tuck, bodyX, -0.6f);
+            for (float[] arm : new float[][] {right, left}) {
+                arm[0] = lerp(tuck, arm[0], 1.0f);
+                arm[3] = lerp(tuck, arm[3], 1.6f);
+            }
+        }
+        // A roll turns the curled body about its own middle (17 up, 5 forward), held low to the ground.
+        float spin = s.roll > 0 ? -2 * PI * smooth(s.roll) : 0;
+
         float[][] bones = new float[BONES.length][6];
-        bones[ROOT][4] = lift;
+        bones[ROOT][4] = lift + 17 - 17 * cos(spin) - 5 * sin(spin) - 6 * tuck;
         // Sneaking as in vanilla: hips back and the upper body sunk onto the legs.
-        bones[ROOT][5] = 3f * s.crouch;
+        bones[ROOT][5] = 3f * s.crouch - 5 - 17 * sin(spin) + 5 * cos(spin);
+        rotate(bones[ROOT], s.lean + spin, 0, s.bank);
         bones[BODY][4] = -2.5f * s.crouch;
         rotate(bones[BODY], bodyX, bodyY, 0);
-        rotate(bones[HEAD], s.headPitch - bodyX, wrap(s.headYaw) - bodyY, 0);
+        rotate(bones[HEAD], s.headPitch - bodyX - 0.7f * s.lean - 0.5f * tuck, wrap(s.headYaw) - bodyY, -0.7f * s.bank);
         rotate(bones[RIGHT_ARM], right[0], right[1], right[2]);
         rotate(bones[RIGHT_FOREARM], right[3], 0, 0);
         rotate(bones[LEFT_ARM], left[0], left[1], left[2]);

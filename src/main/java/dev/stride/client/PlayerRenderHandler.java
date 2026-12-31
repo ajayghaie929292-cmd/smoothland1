@@ -1,4 +1,4 @@
-package dev.glide.client;
+package dev.stride.client;
 
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.util.Mth;
@@ -12,10 +12,11 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /** Swaps in the jointed model while standing, walking, running or sneaking. */
-@Mod.EventBusSubscriber(modid = "nocubesglide", value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
+@Mod.EventBusSubscriber(modid = "stride", value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class PlayerRenderHandler {
     private static PlayerGeoRenderer wide, slim;
     private static boolean listening;
+    static boolean preview;
 
     @SubscribeEvent
     public static void onLayers(EntityRenderersEvent.AddLayers event) {
@@ -39,12 +40,25 @@ public final class PlayerRenderHandler {
         }
         float partial = event.getPartialTick();
         PlayerGeoRenderer renderer = "slim".equals(player.getModelName()) ? slim : wide;
+        float body = player.yBodyRot, bodyBefore = player.yBodyRotO;
+        float head = player.yHeadRot, headBefore = player.yHeadRotO;
+        // Inventory and other GUI previews draw with a whole tick and pose the player themselves.
+        preview = partial == 1.0f;
+        if (!preview) {
+            MotionState motion = MotionState.update(player, partial);
+            player.yBodyRot = player.yBodyRotO = motion.facing;
+            player.yHeadRot = player.yHeadRotO = motion.facing + motion.headYaw;
+        }
         event.getPoseStack().pushPose();
         // Vanilla lowers a sneaking player; this model bends instead, so undo that.
         if (player.isCrouching()) event.getPoseStack().translate(0, 0.125, 0);
         renderer.render(player, Mth.lerp(partial, player.yRotO, player.getYRot()), partial,
                 event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
         event.getPoseStack().popPose();
+        player.yBodyRot = body;
+        player.yBodyRotO = bodyBefore;
+        player.yHeadRot = head;
+        player.yHeadRotO = headBefore;
         event.setCanceled(true);
     }
 }

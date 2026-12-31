@@ -1,6 +1,6 @@
-package dev.glide.client;
+package dev.stride.client;
 
-import dev.glide.Poser;
+import dev.stride.Poser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
@@ -20,21 +20,29 @@ import net.minecraft.world.phys.Vec3;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-/** What is remembered between frames for one player: blend weights and the ground under the feet. */
+/** What is remembered between frames for one player. */
 final class MotionState {
     private static final Map<AbstractClientPlayer, MotionState> PLAYERS = new WeakHashMap<>();
 
     float sprint, crouch, air, flying, land, rise, direction = 1;
     /** Ground under each foot, in model pixels above the player's own feet. */
     float groundRight, groundLeft;
+    /** Which way the body is drawn facing, and the head's turn away from it, in degrees. */
+    float facing, headYaw;
+    /** Body weight: tipping back (+) or forward (-), banking into a turn, and a landing roll from 0 to 1. */
+    float lean, bank, roll;
 
     private float targetRight, targetLeft, targetDirection = 1;
-    private float airTime, fallSpeed, impact, sampledYaw = Float.NaN;
+    private float airTime, fallSpeed, impact, avgSpeed, aimTime, rollTime = -1, sampledYaw = Float.NaN;
     private double sampledX, sampledY, sampledZ;
     private int sampledTick = -1;
     private long time;
     private float lastProgress;
     private int swings, swingTick;
+
+    static MotionState get(AbstractClientPlayer player) {
+        return PLAYERS.computeIfAbsent(player, p -> new MotionState());
+    }
 
     /** How this item swings. Sword swings alternate between forehand and backhand. */
     static Poser.Swing swing(AbstractClientPlayer player, ItemStack stack, float progress) {
@@ -44,7 +52,7 @@ final class MotionState {
         if (item instanceof PickaxeItem || item instanceof HoeItem) return Poser.Swing.PICK;
         if (item instanceof ShovelItem) return Poser.Swing.DIG;
         if (!(item instanceof SwordItem)) return Poser.Swing.USE;
-        MotionState s = PLAYERS.computeIfAbsent(player, p -> new MotionState());
+        MotionState s = get(player);
         // Progress falling back means a new swing began; after a pause the combo starts over.
         if (player.tickCount - s.swingTick > 30) s.swings = 0;
         else if (progress + 0.3f < s.lastProgress) s.swings++;
@@ -53,14 +61,19 @@ final class MotionState {
         return s.swings % 2 == 0 ? Poser.Swing.SLASH : Poser.Swing.BACKHAND;
     }
 
-    static MotionState update(AbstractClientPlayer player) {
-        MotionState s = PLAYERS.computeIfAbsent(player, p -> new MotionState());
+    static MotionState update(AbstractClientPlayer player, float partial) {
+        MotionState s = get(player);
         long now = System.nanoTime();
         float dt = (now - s.time) / 1.0e9f;
         // First sight, or back after being off screen: jump straight to the current pose.
         boolean snap = s.time == 0 || dt > 0.5f;
         s.time = now;
         dt = Math.min(dt, 0.1f);
+
+        float dx = (float) (player.getX() - player.xo), dz = (float) (player.getZ() - player.zo);
+        float speed = Mth.sqrt(dx * dx + dz * dz);
+        if (speed > 1.5f) speed = dx = dz = 0; // teleported
+        s.turnBody(player, partial, dx, dz, speed, dt, snap);
 
         if (s.sampledTick != player.tickCount) {
             s.sampledTick = player.tickCount;
@@ -73,7 +86,11 @@ final class MotionState {
             s.airTime += dt;
             s.fallSpeed = Math.max(s.fallSpeed, -dy);
         } else {
-            if (s.airTime > 0.25f && s.fallSpeed > 0.25f) s.impact = Math.min(1f, (s.fallSpeed - 0.2f) * 1.8f);
+            if (s.airTime > 0.25f && s.fallSpeed > 0.25f) {
+                // A hard landing at a run turns into a roll; otherwise the knees take it.
+                if (s.fallSpeed > 0.68f && speed > 0.1f) s.rollTime = 0;
+                else s.impact = Math.min(1f, (s.fallSpeed - 0.2f) * 1.8f);
+            }
             s.airTime = 0;
             s.fallSpeed = 0;
         }
@@ -92,6 +109,15 @@ final class MotionState {
         s.direction = ease(s.direction, s.targetDirection, 12, dt, snap);
         s.groundRight = ease(s.groundRight, s.targetRight, 18, dt, snap);
         s.groundLeft = ease(s.groundLeft, s.targetLeft, 18, dt, snap);
+
+        if (s.rollTime >= 0) {
+            s.rollTime += dt;
+            s.roll = s.rollTime / 0.6f;
+            if (snap || s.roll >= 1) {
+                s.rollTime = -1;
+                s.roll = 0;
+            }
+        }
         return s;
     }
 
@@ -99,26 +125,55 @@ final class MotionState {
         return snap ? target : value + (target - value) * (1 - (float) Math.exp(-rate * dt));
     }
 
-    private void sample(AbstractClientPlayer player) {
-        float yaw = player.yBodyRot * Mth.DEG_TO_RAD;
-        double forward = -Mth.sin(yaw) * (player.getX() - player.xo) + Mth.cos(yaw) * (player.getZ() - player.zo);
-        if (forward > 0.02) targetDirection = 1;
-        else if (forward < -0.02) targetDirection = -1;
+    private void turnBody(AbstractClientPlayer player, float partial, float dx, float dz, float speed, float dt,
+                          boolean snap) {
+        float look = Mth.rotLerp(partial, player.yHeadRotO, player.yHeadRot);
+        aimTime = player.swinging || player.isUsingItem() ? 0.4f : Math.max(0, aimTime - dt);
+        // Face where you're going; face where you look when acting, or when the view swings far round.
+        float target = facing;
+        if (aimTime > 0) target = look;
+        else if (speed > 0.04f) target = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        else if (Math.abs(Mth.wrapDegrees(look - facing)) > 80) target = look;
 
+        float turn = 0;
+        if (snap) {
+            facing = Mth.wrapDegrees(look);
+        } else {
+            turn = Mth.wrapDegrees(target - facing) * (1 - (float) Math.exp(-12 * dt));
+            turn = Mth.clamp(turn, -720 * dt, 720 * dt);
+            facing = Mth.wrapDegrees(facing + turn);
+        }
+        float away = Mth.wrapDegrees(look - facing);
+        headYaw = Mth.clamp(away, -75f, 75f) * Mth.clamp((160 - Math.abs(away)) / 50, 0f, 1f);
+
+        float yaw = facing * Mth.DEG_TO_RAD;
+        float forward = -Mth.sin(yaw) * dx + Mth.cos(yaw) * dz;
+        if (forward > 0.02f) targetDirection = 1;
+        else if (forward < -0.02f) targetDirection = -1;
+
+        // Lean is how far the speed is running ahead of, or behind, its recent average.
+        avgSpeed = ease(avgSpeed, speed, 6, dt, snap);
+        lean = ease(lean, Mth.clamp((avgSpeed - speed) * 3, -0.22f, 0.22f), 10, dt, snap);
+        float banking = dt > 0 ? turn / dt * speed * 0.0035f : 0;
+        bank = ease(bank, -Mth.clamp(banking, -0.2f, 0.2f), 8, dt, snap);
+    }
+
+    private void sample(AbstractClientPlayer player) {
         Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         if (!player.onGround() || player.distanceToSqr(camera) > 32 * 32) {
             targetRight = targetLeft = 0;
             sampledYaw = Float.NaN;
             return;
         }
-        // Ray casts are costly with NoCubes: repeat only after moving or turning, or twice a second.
-        if (player.tickCount % 10 != 0 && Math.abs(Mth.wrapDegrees(player.yBodyRot - sampledYaw)) < 5
+        // Ray casts aren't free: repeat only after moving or turning, or twice a second.
+        if (player.tickCount % 10 != 0 && Math.abs(Mth.wrapDegrees(facing - sampledYaw)) < 5
                 && player.distanceToSqr(sampledX, sampledY, sampledZ) < 0.0025) return;
         sampledX = player.getX();
         sampledY = player.getY();
         sampledZ = player.getZ();
-        sampledYaw = player.yBodyRot;
+        sampledYaw = facing;
         // Towards the player's right-hand side.
+        float yaw = facing * Mth.DEG_TO_RAD;
         double rx = -Mth.cos(yaw) * 0.12, rz = -Mth.sin(yaw) * 0.12;
         targetRight = ground(player, sampledX + rx, sampledZ + rz);
         targetLeft = ground(player, sampledX - rx, sampledZ - rz);

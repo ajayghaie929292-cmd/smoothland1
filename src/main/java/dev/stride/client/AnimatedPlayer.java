@@ -1,4 +1,4 @@
-package dev.glide.client;
+package dev.stride.client;
 
 import net.minecraft.world.entity.EntityType;
 import software.bernie.geckolib.animatable.GeoReplacedEntity;
