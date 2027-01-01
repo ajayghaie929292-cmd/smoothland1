@@ -232,6 +232,17 @@ public final class Poser {
             bones[3][4] += away[1];
             bones[3][5] += away[2];
         }
+        if (s.gun > 0 && s.gun != 3 && !s.oneHand) {
+            // Only while it is simply being held or aimed; the other actions move the hand themselves.
+            float weight = (1 - s.reload) * (1 - s.draw) * (1 - s.stab) * (1 - s.hang)
+                    * (s.style == Reloads.Style.TUBE ? 1 - s.bolt : 1);
+            if (weight > 0) {
+                float carried = s.sprint * (1 - s.aim) * (1 - Math.min(1, s.recoil * 3));
+                boolean pistol = s.gun == 2;
+                SupportHand.reach(bones, lerp(carried, wrap(s.headYaw), pistol ? 0 : 0.7f),
+                        lerp(carried, s.headPitch, pistol ? -0.87f : -0.49f), pistol ? 0.5f : 7, weight);
+            }
+        }
         return bones;
     }
 
@@ -322,7 +333,9 @@ public final class Poser {
         r[1] += 0.05f * jitter;
         l[1] += 0.05f * jitter;
 
-        float twist = heavy ? -0.55f : (pistol ? -0.05f : -0.3f) * aim + bodyY * (1 - aim);
+        // A long gun is held side-on, which brings the other shoulder up to the fore-end. Walking barely moves it.
+        float stride = 0.3f * bodyY * (1 - aim);
+        float twist = heavy ? -0.55f : pistol ? -0.05f * aim + stride : -0.45f + stride;
         if (single) twist = 0.5f * aim + bodyY * (1 - aim);
         twist += 0.3f * s.stab - (pistol ? 0.03f : 0.09f) * kick + 0.02f * jitter;
         for (int i = 0; i < 4; i++) {

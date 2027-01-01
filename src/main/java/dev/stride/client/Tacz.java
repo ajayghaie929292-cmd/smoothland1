@@ -16,6 +16,7 @@ final class Tacz {
     static final class Gun {
         int kind;
         String id = "", type = "";
+        float zoom = 1;
         float aim;
         boolean reloading, bolting, shells;
         long shot, melee, draw, fired, reloadLeft;
@@ -98,6 +99,7 @@ final class Tacz {
             if (found.isPresent()) {
                 String type = (String) call(found.get(), "getType");
                 gun.type = String.valueOf(type);
+                gun.zoom = (Float) iGun.getClass().getMethod("getAimingZoom", ItemStack.class).invoke(iGun, stack);
                 if ("pistol".equals(type)) gun.kind = 2;
                 gun.shells = "shotgun".equals(type);
             }
