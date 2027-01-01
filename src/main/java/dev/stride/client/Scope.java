@@ -34,7 +34,7 @@ public final class Scope {
         gun = Tacz.read(player);
     }
 
-    /** Aiming from behind the shoulder: a mild zoom that keeps you in the picture, and a crosshair. */
+    /** Aiming from behind the shoulder: the camera moves in (see CameraMixin), the lens does not zoom. */
     private static boolean shoulder() {
         return gun.kind > 0 && gun.aim > 0.05f
                 && Minecraft.getInstance().options.getCameraType() == CameraType.THIRD_PERSON_BACK;
@@ -58,10 +58,8 @@ public final class Scope {
         if (!event.usedConfiguredFov()) return;
         shownFov = event.getFOV();
         if (shoulder()) {
-            // In place of the sight's full zoom, which would push you out of frame.
-            double normal = Minecraft.getInstance().options.fov().get();
-            double halved = Math.tan(Math.toRadians(normal) / 2) / (1 + 0.8 * gun.aim);
-            shownFov = Math.toDegrees(Math.atan(halved)) * 2;
+            // Undo the sight's zoom, which would push you out of frame.
+            shownFov = Minecraft.getInstance().options.fov().get();
             event.setFOV(shownFov);
             return;
         }

@@ -25,16 +25,39 @@ final class SupportHand {
             if (along <= 0.5f || distance(goal, shoulder) < 9.5f) break;
         }
 
-        float[] q = {1.2f, -0.7f, 0.6f};
-        float[] arm = bones[5].clone();
+        solve(bones, false, goal, weight);
+    }
+
+    /**
+     * Brings the gun hand up in front of the eye, so the sights sit on the line of sight. {@code turn} and
+     * {@code pitch} are as for {@link #reach}; {@code out} is how far ahead the grip is held.
+     */
+    static void shoulderGun(float[][] bones, float turn, float pitch, float out, float kick, float weight) {
+        float[] eye = around(bones[1], new float[] {0, 27.5f, -3}, new float[] {0, 12, 2});
+        float cos = (float) Math.cos(pitch), sin = (float) Math.sin(pitch);
+        float[] way = {(float) -Math.sin(turn) * cos, sin, (float) -Math.cos(turn) * cos};
+        float along = out - 1.5f * kick;
+        // A little right of the eye and below it: the grip sits under the sights.
+        float[] goal = {eye[0] + way[0] * along + (float) Math.cos(turn) * 1.5f,
+                eye[1] + way[1] * along - 3.5f * cos + 0.8f * kick,
+                eye[2] + way[2] * along - (float) Math.sin(turn) * 1.5f};
+        solve(bones, true, goal, weight);
+    }
+
+    /** Turns one shoulder and elbow until that hand is on the goal. */
+    private static void solve(float[][] bones, boolean right, float[] goal, float weight) {
+        int upper = right ? 3 : 5;
+        float[] body = bones[1];
+        float[] q = {1.2f, right ? 0.4f : -0.7f, 0.6f};
+        float[] arm = bones[upper].clone();
         for (int step = 0; step < 24; step++) {
-            float[] at = left(body, arm, q);
+            float[] at = tip(body, arm, q, right);
             float[] error = {goal[0] - at[0], goal[1] - at[1], goal[2] - at[2]};
             float[][] slope = new float[3][];
             for (int i = 0; i < 3; i++) {
                 float[] nudged = q.clone();
                 nudged[i] += 0.01f;
-                float[] to = left(body, arm, nudged);
+                float[] to = tip(body, arm, nudged, right);
                 slope[i] = new float[] {(to[0] - at[0]) / 0.01f, (to[1] - at[1]) / 0.01f, (to[2] - at[2]) / 0.01f};
             }
             // Damped least squares, so a straight arm doesn't flail.
@@ -52,18 +75,20 @@ final class SupportHand {
             }
             for (int i = 0; i < 3; i++) q[i] += Math.max(-0.4f, Math.min(0.4f, m[i][3] / m[i][i]));
             q[0] = Math.max(-0.5f, Math.min(3.0f, q[0]));
-            q[1] = Math.max(-1.5f, Math.min(0.6f, q[1]));
+            q[1] = right ? Math.max(-0.6f, Math.min(1.5f, q[1])) : Math.max(-1.5f, Math.min(0.6f, q[1]));
             q[2] = Math.max(0, Math.min(2.2f, q[2]));
         }
-        bones[5][0] += (q[0] - bones[5][0]) * weight;
-        bones[5][1] += (q[1] - bones[5][1]) * weight;
-        bones[5][2] *= 1 - weight;
-        bones[6][0] += (q[2] - bones[6][0]) * weight;
+        bones[upper][0] += (q[0] - bones[upper][0]) * weight;
+        bones[upper][1] += (q[1] - bones[upper][1]) * weight;
+        bones[upper][2] *= 1 - weight;
+        bones[upper + 1][0] += (q[2] - bones[upper + 1][0]) * weight;
     }
 
-    private static float[] left(float[] body, float[] arm, float[] q) {
+    private static float[] tip(float[] body, float[] arm, float[] q, boolean right) {
         float[] posed = {q[0], q[1], 0, arm[3], arm[4], arm[5]};
-        return hand(body, posed, q[2], new float[] {-5, 12.5f, 0}, new float[] {-5, 22, 0}, -5);
+        return right
+                ? hand(body, posed, q[2], new float[] {6, 12, -2}, new float[] {5, 22, 0}, 5)
+                : hand(body, posed, q[2], new float[] {-5, 12.5f, 0}, new float[] {-5, 22, 0}, -5);
     }
 
     /** Where a point on the forearm lands once elbow, shoulder and torso have turned. */

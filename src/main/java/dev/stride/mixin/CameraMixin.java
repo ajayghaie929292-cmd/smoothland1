@@ -37,9 +37,18 @@ public abstract class CameraMixin {
             if (detached && !mirrored && Locomotion.enabled()) {
                 // Over the right shoulder, pulled back in if a wall is in the way.
                 Vec3 centred = position;
-                // Aiming down a TaCZ gun pulls the camera in behind the shoulder.
+                move(0, 0, -0.6);
+                // Aiming a TaCZ gun: slide in close beside the head, looking along the top of the gun.
                 float aim = entity instanceof AbstractClientPlayer player ? Locomotion.gunAim(player) : 0;
-                move(1.8 * aim, -0.1 * aim, -0.6 - 0.1 * aim);
+                if (aim > 0) {
+                    Vec3 far = position;
+                    centred = entity.getEyePosition(partial);
+                    setPosition(centred.x, centred.y, centred.z);
+                    move(-0.9, 0.12, -0.42);
+                    Vec3 near = position;
+                    setPosition(far.x + (near.x - far.x) * aim, far.y + (near.y - far.y) * aim,
+                            far.z + (near.z - far.z) * aim);
+                }
                 HitResult hit = level.clip(new ClipContext(centred, position, ClipContext.Block.VISUAL,
                         ClipContext.Fluid.NONE, entity));
                 if (hit.getType() != HitResult.Type.MISS) {

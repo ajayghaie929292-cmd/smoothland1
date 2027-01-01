@@ -232,6 +232,11 @@ public final class Poser {
             bones[3][4] += away[1];
             bones[3][5] += away[2];
         }
+        if (s.gun > 0 && s.gun != 3 && !s.oneHand && s.aim > 0) {
+            // Aiming: the gun comes up to the eye, long guns tucked in close, pistols at arm's length.
+            float weight = s.aim * (1 - s.reload) * (1 - s.draw) * (1 - s.stab) * (1 - s.hang);
+            SupportHand.shoulderGun(bones, wrap(s.headYaw), s.headPitch, s.gun == 2 ? 10 : 7, s.recoil, weight);
+        }
         if (s.gun > 0 && s.gun != 3 && !s.oneHand) {
             // Only while it is simply being held or aimed; the other actions move the hand themselves.
             float weight = (1 - s.reload) * (1 - s.draw) * (1 - s.stab) * (1 - s.hang)
