@@ -15,6 +15,7 @@ final class Tacz {
     /** What the player is doing with a gun. kind: 0 none, 1 long gun, 2 pistol, 3 minigun. */
     static final class Gun {
         int kind;
+        String id = "";
         float aim;
         boolean reloading, bolting, shells;
         long shot, melee, draw, fired, reloadLeft;
@@ -68,7 +69,9 @@ final class Tacz {
             Object iGun = gunOf.invoke(null, stack);
             if (iGun == null) return gun;
             gun.kind = 1;
-            Optional<?> found = (Optional<?>) index.invoke(null, gunId.invoke(iGun, stack));
+            Object id = gunId.invoke(iGun, stack);
+            gun.id = String.valueOf(id);
+            Optional<?> found = (Optional<?>) index.invoke(null, id);
             if (found.isPresent()) {
                 String type = (String) call(found.get(), "getType");
                 if ("pistol".equals(type)) gun.kind = 2;

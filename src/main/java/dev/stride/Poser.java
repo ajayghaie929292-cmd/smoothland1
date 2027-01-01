@@ -38,6 +38,8 @@ public final class Poser {
         /** Gun blends, 0 to 1; reloadTime is seconds into a reload. */
         public float aim, recoil, reload, reloadTime, reloadProgress, bolt, draw, stab, side;
         public boolean shells;
+        /** A pistol held and fired with the right hand only. */
+        public boolean oneHand;
     }
 
     private static final float PI = (float) Math.PI;
@@ -231,6 +233,15 @@ public final class Poser {
                 blend(l, aim, 1.25f + look, -0.75f + turn, 0, 0.35f);
             }
         }
+        boolean single = pistol && s.oneHand;
+        if (single) {
+            // Side-on stance: gun arm out straight, the other arm loose.
+            r = new float[] {0.3f, 0.1f, 0.08f, 0.45f};
+            blend(r, run, right[0], 0, 0.1f, 1.2f);
+            blend(r, aim, 1.52f + look, 0.08f + turn, 0, 0.04f);
+            l = left.clone();
+            blend(l, aim, -0.12f, 0, -0.14f, 0.35f);
+        }
         if (s.reload > 0) reload(s, r, l);
         // Working the bolt.
         blend(l, s.bolt, 1.0f, -0.8f, 0, 0.7f);
@@ -243,7 +254,11 @@ public final class Poser {
         blend(l, s.draw, 0.2f, -0.2f, 0, 0.3f);
         // The kick: a pistol flips up, a long gun drives into the shoulder, each shot a little to one side.
         float kick = s.recoil, jitter = s.side * kick;
-        if (pistol) {
+        if (single) {
+            // Nothing steadies it, so the whole arm jumps.
+            r[0] += 0.4f * kick;
+            r[3] += 0.45f * kick;
+        } else if (pistol) {
             r[0] += 0.22f * kick;
             l[0] += 0.18f * kick;
             r[3] += 0.4f * kick;
@@ -261,6 +276,7 @@ public final class Poser {
         l[1] += 0.05f * jitter;
 
         float twist = heavy ? -0.55f : (pistol ? -0.05f : -0.3f) * aim + bodyY * (1 - aim);
+        if (single) twist = 0.5f * aim + bodyY * (1 - aim);
         twist += 0.3f * s.stab - (pistol ? 0.03f : 0.09f) * kick + 0.02f * jitter;
         for (int i = 0; i < 4; i++) {
             right[i] = r[i];

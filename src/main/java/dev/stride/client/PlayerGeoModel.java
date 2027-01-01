@@ -95,6 +95,7 @@ public final class PlayerGeoModel extends GeoModel<AnimatedPlayer> {
             s.reloadProgress = motion.reloadProgress;
             s.shells = motion.gun.shells;
             s.side = motion.side;
+            s.oneHand = s.gun == 2 && PistolMenu.oneHanded(motion.gun.id);
             s.bolt = motion.bolt;
             s.draw = motion.draw;
             s.stab = motion.stab;

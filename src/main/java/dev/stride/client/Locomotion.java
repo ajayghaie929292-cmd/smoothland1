@@ -21,6 +21,7 @@ public final class Locomotion {
     private static final String CATEGORY = "key.categories.stride";
     private static final KeyMapping WALK = new KeyMapping("key.stride.walk", GLFW.GLFW_KEY_LEFT_ALT, CATEGORY);
     private static final KeyMapping TOGGLE = new KeyMapping("key.stride.toggle", GLFW.GLFW_KEY_K, CATEGORY);
+    private static final KeyMapping PISTOLS = new KeyMapping("key.stride.pistols", GLFW.GLFW_KEY_O, CATEGORY);
     private static final Momentum MOMENTUM = new Momentum();
 
     private static boolean enabled = true, wasLocal;
@@ -41,6 +42,7 @@ public final class Locomotion {
         public static void onRegister(RegisterKeyMappingsEvent event) {
             event.register(WALK);
             event.register(TOGGLE);
+            event.register(PISTOLS);
         }
     }
 
@@ -51,6 +53,7 @@ public final class Locomotion {
             enabled = !enabled;
             player.displayClientMessage(Component.literal("Stride movement " + (enabled ? "on" : "off")), true);
         }
+        while (PISTOLS.consumeClick()) Minecraft.getInstance().setScreen(new PistolMenu());
         Input input = event.getInput();
         float f = input.forwardImpulse, l = input.leftImpulse;
         if (enabled && WALK.isDown() && !player.isSprinting()) {
