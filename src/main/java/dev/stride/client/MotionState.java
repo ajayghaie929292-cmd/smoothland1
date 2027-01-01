@@ -29,6 +29,8 @@ final class MotionState {
     float groundRight, groundLeft;
     /** Which way the body is drawn facing, and the head's turn away from it, in degrees. */
     float facing, headYaw;
+    /** Where a held gun points: the view, trailing it very slightly. */
+    float gunYaw, gunPitch;
     /** Body weight: tipping back (+) or forward (-), banking into a turn, and a landing roll from 0 to 1. */
     float lean, bank, roll;
 
@@ -165,7 +167,10 @@ final class MotionState {
                           boolean snap) {
         float look = Mth.rotLerp(partial, player.yHeadRotO, player.yHeadRot);
         boolean shooting = gun.kind > 0 && (gun.aim > 0.05f || recoil > 0.05f || gun.reloading || gun.melee > 0);
-        aimTime = player.swinging || player.isUsingItem() || shooting ? 0.6f : Math.max(0, aimTime - dt);
+        aimTime = player.swinging || player.isUsingItem() || shooting || gun.kind > 0 && !player.isSprinting() ? 0.6f : Math.max(0, aimTime - dt);
+        float follow = snap ? 1 : 1 - (float) Math.exp(-28 * dt);
+        gunYaw = Mth.wrapDegrees(gunYaw + Mth.wrapDegrees(look - gunYaw) * follow);
+        gunPitch += (player.getViewXRot(partial) - gunPitch) * follow;
         // Face where you're going; face where you look when acting, or when the view swings far round.
         float target = facing;
         if (aimTime > 0) target = look;

@@ -55,6 +55,7 @@ public final class PlayerRenderHandler {
         event.getPoseStack().pushPose();
         // Vanilla lowers a sneaking player; this model bends instead, so undo that.
         if (player.isCrouching()) event.getPoseStack().translate(0, 0.125, 0);
+        GunHold.capture(event.getPoseStack());
         renderer.render(player, Mth.lerp(partial, player.yRotO, player.getYRot()), partial,
                 event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight());
         event.getPoseStack().popPose();

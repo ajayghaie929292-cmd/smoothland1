@@ -216,6 +216,11 @@ public final class Poser {
             // Low ready.
             r = pistol ? new float[] {0.35f, 0.35f, 0, 0.85f} : new float[] {0.35f, 0.3f, 0.05f, 0.9f};
             l = pistol ? new float[] {0.45f, -0.75f, 0, 0.8f} : new float[] {0.85f, -0.75f, 0, 0.55f};
+            // The arms follow the view, so the gun can be pointed anywhere without aiming.
+            r[0] += 0.8f * look;
+            l[0] += 0.8f * look;
+            r[1] += turn;
+            l[1] += turn;
             // Running: a long gun goes across the chest, a pistol pumps with the arm.
             if (pistol) {
                 blend(r, run, right[0], 0, 0.1f, 1.3f);
@@ -236,7 +241,7 @@ public final class Poser {
         boolean single = pistol && s.oneHand;
         if (single) {
             // Side-on stance: gun arm out straight, the other arm loose.
-            r = new float[] {0.3f, 0.1f, 0.08f, 0.45f};
+            r = new float[] {0.3f + 0.8f * look, 0.1f + turn, 0.08f, 0.45f};
             blend(r, run, right[0], 0, 0.1f, 1.2f);
             blend(r, aim, 1.52f + look, 0.08f + turn, 0, 0.04f);
             l = left.clone();

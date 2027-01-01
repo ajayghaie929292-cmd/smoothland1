@@ -44,12 +44,18 @@ public final class PlayerGeoRenderer extends GeoReplacedEntityRenderer<AbstractC
                                               MultiBufferSource buffers, float partial, int light, int overlay) {
                 // Pass the real player, so bows, crossbows and shields show their in-use models.
                 AbstractClientPlayer player = PlayerGeoRenderer.this.currentEntity;
+                pose.pushPose();
                 pose.mulPose(Axis.XP.rotationDegrees(-90f));
+                if (!PlayerRenderHandler.preview && bone.getName().equals(
+                        player.getMainArm() == HumanoidArm.RIGHT ? "right_item" : "left_item")) {
+                    GunHold.aim(pose, MotionState.get(player));
+                }
                 Tacz.drawingFor(player);
                 Minecraft.getInstance().getItemRenderer().renderStatic(player, stack,
                         getTransformTypeForStack(bone, stack, animated), bone.getName().equals("left_item"),
                         pose, buffers, player.level(), light, OverlayTexture.NO_OVERLAY, player.getId());
                 Tacz.drawingFor(null);
+                pose.popPose();
             }
         });
     }
