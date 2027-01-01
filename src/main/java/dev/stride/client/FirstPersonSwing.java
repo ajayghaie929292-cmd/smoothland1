@@ -29,9 +29,9 @@ public final class FirstPersonSwing {
         ItemStack stack = event.getItemStack();
         if (progress <= 0 || stack.isEmpty() || player.isScoping() || player.isAutoSpinAttack()
                 || player.isUsingItem() && player.getUsedItemHand() == event.getHand()) return;
-        MotionState motion = MotionState.get(player);
-        Poser.Swing swing = motion.swingKind;
-        if (swing == Poser.Swing.USE || motion.swingHand != event.getHand()) return;
+        MotionState state = MotionState.get(player);
+        Poser.Swing swing = state.swingKind;
+        if (swing == Poser.Swing.USE || state.swingHand != event.getHand()) return;
 
         boolean right = (event.getHand() == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT);
         int side = right ? 1 : -1;
