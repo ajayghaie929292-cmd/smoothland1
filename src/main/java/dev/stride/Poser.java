@@ -43,6 +43,9 @@ public final class Poser {
         public Reloads.Style style = Reloads.Style.AR;
         /** Seconds since the action started being worked. */
         public float boltTime;
+        /** Where your own first-person view wants the grip, in model pixels, and how strongly. */
+        public float[] viewGrip;
+        public float viewAim;
         /** A pistol held and fired with the right hand only. */
         public boolean oneHand;
     }
@@ -246,6 +249,20 @@ public final class Poser {
                 boolean pistol = s.gun == 2;
                 SupportHand.reach(bones, lerp(carried, wrap(s.headYaw), pistol ? 0 : 0.7f),
                         lerp(carried, s.headPitch, pistol ? -0.87f : -0.49f), pistol ? 0.5f : 7, weight);
+            }
+        }
+        if (s.gun > 0 && s.gun != 3 && s.viewGrip != null && s.viewAim > 0) {
+            float turn = wrap(s.headYaw), pitch = s.headPitch;
+            float[] grip = {s.viewGrip[0], s.viewGrip[1] - bones[ROOT][4], s.viewGrip[2] - bones[ROOT][5]};
+            SupportHand.place(bones, true, grip, s.viewAim);
+            if (!s.oneHand) {
+                // Pistols are cupped beside the grip; long guns are held further up.
+                float along = s.gun == 2 ? 0 : 5, across = s.gun == 2 ? 2.5f : 1;
+                float[] other = {
+                        grip[0] - sin(turn) * cos(pitch) * along - cos(turn) * across,
+                        grip[1] + sin(pitch) * along - 0.5f,
+                        grip[2] - cos(turn) * cos(pitch) * along + sin(turn) * across};
+                SupportHand.place(bones, false, other, s.viewAim);
             }
         }
         return bones;

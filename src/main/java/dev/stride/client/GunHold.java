@@ -19,6 +19,11 @@ final class GunHold {
         pose.last().pose().getNormalizedRotation(world);
     }
 
+    /** Where an aimed gun's grip sits in front of your eyes. */
+    static Vector3f onScreen(boolean pistol) {
+        return new Vector3f(0, -0.22f, pistol ? -0.65f : -0.6f);
+    }
+
     static void aim(PoseStack pose, MotionState m, boolean own) {
         // Miniguns are built to hang from the arm, so they keep the arm's angle.
         if (m.gun.kind != 1 && m.gun.kind != 2) return;
@@ -51,7 +56,7 @@ final class GunHold {
         Matrix4f matrix = pose.last().pose();
         Vector3f at = matrix.getTranslation(new Vector3f());
         // Seen from your own eyes, aiming brings it into the middle of the screen, sights just under centre.
-        if (own) at.lerp(new Vector3f(0, -0.2f, pistol ? -0.6f : -0.45f), m.aim);
+        if (own) at.lerp(onScreen(pistol), m.aim * (1 - m.reload));
         matrix.translationRotateScale(at, held, matrix.getScale(new Vector3f()));
         pose.last().normal().set(held);
         // Where the right hand has left the grip to work a bolt, leave the gun behind.

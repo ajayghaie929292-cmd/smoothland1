@@ -44,6 +44,27 @@ final class SupportHand {
         solve(bones, true, goal, weight);
     }
 
+    /**
+     * Puts a hand exactly on a point, sliding the whole arm where bending it is not enough. Only for your
+     * own first-person view, where the shoulder is behind the camera and the slide can't be seen.
+     */
+    static void place(float[][] bones, boolean right, float[] goal, float weight) {
+        solve(bones, right, goal, weight);
+        int upper = right ? 3 : 5;
+        float[] body = bones[1], arm = bones[upper];
+        float[] at = tip(new float[6], arm, new float[] {arm[0], arm[1], bones[upper + 1][0]}, right);
+        // The goal seen from inside the torso, so undo its turn about the hips.
+        double c = Math.cos(body[1]), s = Math.sin(body[1]);
+        double x = goal[0], y = goal[1] - 12 - body[4], z = goal[2] - 2;
+        double x1 = x * c - z * s, z1 = x * s + z * c;
+        c = Math.cos(body[0]);
+        s = Math.sin(body[0]);
+        double y2 = y * c + z1 * s, z2 = -y * s + z1 * c;
+        arm[3] -= (float) (x1 - at[0]) * weight;
+        arm[4] += (float) (y2 + 12 - at[1]) * weight;
+        arm[5] += (float) (z2 + 2 - at[2]) * weight;
+    }
+
     /** Turns one shoulder and elbow until that hand is on the goal. */
     private static void solve(float[][] bones, boolean right, float[] goal, float weight) {
         int upper = right ? 3 : 5;
