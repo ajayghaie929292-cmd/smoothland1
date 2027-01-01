@@ -50,7 +50,7 @@ public final class PlayerGeoRenderer extends GeoReplacedEntityRenderer<AbstractC
                 pose.mulPose(Axis.XP.rotationDegrees(-90f));
                 if (!PlayerRenderHandler.preview && bone.getName().equals(
                         player.getMainArm() == HumanoidArm.RIGHT ? "right_item" : "left_item")) {
-                    GunHold.aim(pose, MotionState.get(player));
+                    GunHold.aim(pose, MotionState.get(player), FirstPersonBody.drawing(player));
                 }
                 Tacz.drawingFor(player);
                 Minecraft.getInstance().getItemRenderer().renderStatic(player, stack,

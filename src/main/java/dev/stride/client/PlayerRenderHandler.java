@@ -31,6 +31,11 @@ public final class PlayerRenderHandler {
 
     private static void onRender(RenderPlayerEvent.Pre event) {
         if (!(event.getEntity() instanceof AbstractClientPlayer player)) return;
+        if (Scope.looking() && player == net.minecraft.client.Minecraft.getInstance().getCameraEntity()
+                && event.getPartialTick() != 1.0f) {
+            event.setCanceled(true);
+            return;
+        }
         // Anything the new model can't show yet stays vanilla.
         Pose pose = player.getPose();
         if ((pose != Pose.STANDING && pose != Pose.CROUCHING) || player.isPassenger() || player.isInvisible()

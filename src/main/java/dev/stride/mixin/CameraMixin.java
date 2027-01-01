@@ -1,6 +1,7 @@
 package dev.stride.mixin;
 
 import dev.stride.client.Locomotion;
+import dev.stride.client.Scope;
 import net.minecraft.client.Camera;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.Entity;
@@ -34,21 +35,15 @@ public abstract class CameraMixin {
         double target = position.y;
         if (detached || entity.isPassenger() || Math.abs(target - stride$y) > 0.8) {
             stride$y = target;
-            if (detached && !mirrored && Locomotion.enabled()) {
+            if (detached && !mirrored && Scope.looking()) {
+                Vec3 eye = entity.getEyePosition(partial);
+                setPosition(eye.x, eye.y, eye.z);
+            } else if (detached && !mirrored && Locomotion.enabled()) {
                 // Over the right shoulder, pulled back in if a wall is in the way.
                 Vec3 centred = position;
-                move(0, 0, -0.6);
-                // Aiming a TaCZ gun: slide in close beside the head, looking along the top of the gun.
+                // Aiming a TaCZ gun pulls the camera in behind the shoulder.
                 float aim = entity instanceof AbstractClientPlayer player ? Locomotion.gunAim(player) : 0;
-                if (aim > 0) {
-                    Vec3 far = position;
-                    centred = entity.getEyePosition(partial);
-                    setPosition(centred.x, centred.y, centred.z);
-                    move(-0.9, 0.12, -0.42);
-                    Vec3 near = position;
-                    setPosition(far.x + (near.x - far.x) * aim, far.y + (near.y - far.y) * aim,
-                            far.z + (near.z - far.z) * aim);
-                }
+                move(1.8 * aim, -0.1 * aim, -0.6 - 0.1 * aim);
                 HitResult hit = level.clip(new ClipContext(centred, position, ClipContext.Block.VISUAL,
                         ClipContext.Fluid.NONE, entity));
                 if (hit.getType() != HitResult.Type.MISS) {

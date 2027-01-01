@@ -34,9 +34,9 @@ public final class Scope {
         gun = Tacz.read(player);
     }
 
-    /** Aiming from behind the shoulder: the camera moves in (see CameraMixin), the lens does not zoom. */
+    /** Aiming from behind the shoulder: zoom in a little, keeping yourself in the picture. */
     private static boolean shoulder() {
-        return gun.kind > 0 && gun.aim > 0.05f
+        return gun.kind > 0 && gun.aim > 0.05f && !looking()
                 && Minecraft.getInstance().options.getCameraType() == CameraType.THIRD_PERSON_BACK;
     }
 
@@ -44,8 +44,9 @@ public final class Scope {
         return gun.kind > 0 && ("sniper".equals(gun.type) || gun.zoom >= 3.5f);
     }
 
-    private static boolean looking() {
-        return scopeGun() && gun.aim > 0.6f && Minecraft.getInstance().options.getCameraType().isFirstPerson();
+    public static boolean looking() {
+        return scopeGun() && gun.aim > 0.6f
+                && Minecraft.getInstance().options.getCameraType() != CameraType.THIRD_PERSON_FRONT;
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -58,8 +59,10 @@ public final class Scope {
         if (!event.usedConfiguredFov()) return;
         shownFov = event.getFOV();
         if (shoulder()) {
-            // Undo the sight's zoom, which would push you out of frame.
-            shownFov = Minecraft.getInstance().options.fov().get();
+            // A fixed, modest zoom: a sight's full power would push you out of frame.
+            double normal = Minecraft.getInstance().options.fov().get();
+            double half = Math.tan(Math.toRadians(normal) / 2) / (1 + 0.6 * gun.aim);
+            shownFov = Math.toDegrees(Math.atan(half)) * 2;
             event.setFOV(shownFov);
             return;
         }
@@ -81,6 +84,10 @@ public final class Scope {
         if (!looking()) return;
         int width = graphics.guiWidth(), height = graphics.guiHeight();
         int x = width / 2, y = height / 2, radius = (int) (height * 0.47f);
+        graphics.drawManaged(() -> drawScope(graphics, width, height, x, y, radius));
+    }
+
+    private static void drawScope(GuiGraphics graphics, int width, int height, int x, int y, int radius) {
         for (int row = 0; row < height; row++) {
             int from = row - y;
             int half = Math.abs(from) >= radius ? 0 : (int) Math.sqrt(radius * radius - from * from);

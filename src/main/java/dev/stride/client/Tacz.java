@@ -23,7 +23,7 @@ final class Tacz {
     }
 
     private static boolean usable = ModList.get().isLoaded("tacz");
-    private static Method gunOf, gunId, index, operator, displayOf;
+    private static Method gunOf, gunId, index, operator, displayOf, zoomOf;
     private static Field shots, holder;
 
     /** A private or public static field that older or newer TaCZ versions may not have. */
@@ -99,7 +99,8 @@ final class Tacz {
             if (found.isPresent()) {
                 String type = (String) call(found.get(), "getType");
                 gun.type = String.valueOf(type);
-                gun.zoom = (Float) iGun.getClass().getMethod("getAimingZoom", ItemStack.class).invoke(iGun, stack);
+                if (zoomOf == null) zoomOf = Class.forName("com.tacz.guns.api.item.IGun").getMethod("getAimingZoom", ItemStack.class);
+                gun.zoom = (Float) zoomOf.invoke(iGun, stack);
                 if ("pistol".equals(type)) gun.kind = 2;
                 gun.shells = "shotgun".equals(type);
             }

@@ -56,7 +56,6 @@ public final class Locomotion {
         while (PISTOLS.consumeClick()) Minecraft.getInstance().setScreen(new PistolMenu());
         Input input = event.getInput();
         Scope.tick(player);
-        FirstPersonBody.aiming(Tacz.read(player).aim > 0.02f);
         if (!enabled) {
             if (LedgeGrab.hanging) LedgeGrab.release();
         } else if (LedgeGrab.tick(player, input)) {
