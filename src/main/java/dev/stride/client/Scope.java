@@ -1,6 +1,11 @@
 package dev.stride.client;
 
 import net.minecraft.client.CameraType;
+import org.joml.Vector3f;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
@@ -15,27 +20,24 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /**
- * A full-screen scope for sniper rifles and high zoom sights, as in shooters: the gun gets out of the way
- * and a round sight takes over. Drawn flat on the screen, so it works where TaCZ's lens shows only black.
+ * In first person, a full-screen scope for sniper rifles and high zoom sights: the gun gets out of the way
+ * and a round sight takes over. In third person you stay behind the shoulder with a crosshair. Drawn flat on the screen, so it works where TaCZ's lens shows only black.
  */
 @Mod.EventBusSubscriber(modid = "stride", value = Dist.CLIENT)
 public final class Scope {
     private static final float LEAST_ZOOM = 4;
     private static Tacz.Gun gun = new Tacz.Gun();
-    private static CameraType before;
+    private static double shownFov = 70;
 
-    /** Each tick: look through the scope from the eyes, and go back to the old view afterwards. */
+    /** Each tick: note what is in hand. The view is never switched for the player. */
     static void tick(LocalPlayer player) {
         gun = Tacz.read(player);
-        var options = Minecraft.getInstance().options;
-        boolean raising = scopeGun() && gun.aim > 0.05f;
-        if (raising && !options.getCameraType().isFirstPerson()) {
-            before = options.getCameraType();
-            options.setCameraType(CameraType.FIRST_PERSON);
-        } else if (!raising && before != null) {
-            options.setCameraType(before);
-            before = null;
-        }
+    }
+
+    /** Aiming from behind the shoulder: a mild zoom that keeps you in the picture, and a crosshair. */
+    private static boolean shoulder() {
+        return gun.kind > 0 && gun.aim > 0.05f
+                && Minecraft.getInstance().options.getCameraType() == CameraType.THIRD_PERSON_BACK;
     }
 
     private static boolean scopeGun() {
@@ -53,8 +55,18 @@ public final class Scope {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onFov(ViewportEvent.ComputeFov event) {
+        if (!event.usedConfiguredFov()) return;
+        shownFov = event.getFOV();
+        if (shoulder()) {
+            // In place of the sight's full zoom, which would push you out of frame.
+            double normal = Minecraft.getInstance().options.fov().get();
+            double halved = Math.tan(Math.toRadians(normal) / 2) / (1 + 0.8 * gun.aim);
+            shownFov = Math.toDegrees(Math.atan(halved)) * 2;
+            event.setFOV(shownFov);
+            return;
+        }
         // TaCZ zooms by the sight fitted; a bare rifle still gets a usable scope.
-        if (!event.usedConfiguredFov() || !looking() || gun.zoom >= LEAST_ZOOM) return;
+        if (!looking() || gun.zoom >= LEAST_ZOOM) return;
         double half = Math.tan(Math.toRadians(event.getFOV()) / 2) * Math.max(1, gun.zoom) / LEAST_ZOOM;
         event.setFOV(Math.toDegrees(Math.atan(half)) * 2);
     }
@@ -66,8 +78,9 @@ public final class Scope {
 
     @SubscribeEvent
     public static void onGui(RenderGuiEvent.Pre event) {
-        if (!looking()) return;
         GuiGraphics graphics = event.getGuiGraphics();
+        if (shoulder() && gun.aim > 0.4f) crosshair(graphics);
+        if (!looking()) return;
         int width = graphics.guiWidth(), height = graphics.guiHeight();
         int x = width / 2, y = height / 2, radius = (int) (height * 0.47f);
         for (int row = 0; row < height; row++) {
@@ -85,5 +98,32 @@ public final class Scope {
         graphics.fill(x + thick, y - 1, x + radius, y + 2, black);
         graphics.fill(x - 1, y + thick, x + 2, y + radius, black);
         graphics.fill(x, y, x + 1, y + 1, 0xFFE02020);
+    }
+
+    /** Drawn where the shot will land, which from over the shoulder is not quite the middle of the screen. */
+    private static void crosshair(GuiGraphics graphics) {
+        Minecraft game = Minecraft.getInstance();
+        if (game.player == null || game.level == null) return;
+        Vec3 eye = game.player.getEyePosition(game.getFrameTime());
+        Vec3 far = eye.add(game.player.getViewVector(game.getFrameTime()).scale(120));
+        HitResult hit = game.level.clip(new ClipContext(eye, far, ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.NONE, game.player));
+        Camera camera = game.gameRenderer.getMainCamera();
+        Vec3 to = hit.getLocation().subtract(camera.getPosition());
+        double ahead = dot(to, camera.getLookVector());
+        if (ahead < 0.1) return;
+        double scale = graphics.guiHeight() / 2.0 / Math.tan(Math.toRadians(shownFov) / 2) / ahead;
+        int x = (int) Math.round(graphics.guiWidth() / 2.0 - dot(to, camera.getLeftVector()) * scale);
+        int y = (int) Math.round(graphics.guiHeight() / 2.0 - dot(to, camera.getUpVector()) * scale);
+        int white = 0xFFFFFFFF;
+        graphics.fill(x - 7, y, x - 2, y + 1, white);
+        graphics.fill(x + 3, y, x + 8, y + 1, white);
+        graphics.fill(x, y - 7, x + 1, y - 2, white);
+        graphics.fill(x, y + 3, x + 1, y + 8, white);
+        graphics.fill(x, y, x + 1, y + 1, 0xFFE02020);
+    }
+
+    private static double dot(Vec3 a, Vector3f b) {
+        return a.x * b.x() + a.y * b.y() + a.z * b.z();
     }
 }
