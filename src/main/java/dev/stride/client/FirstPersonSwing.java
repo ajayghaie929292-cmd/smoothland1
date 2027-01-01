@@ -20,12 +20,18 @@ public final class FirstPersonSwing {
     @SubscribeEvent
     public static void onHand(RenderHandEvent event) {
         AbstractClientPlayer player = Minecraft.getInstance().player;
-        float progress = event.getSwingProgress();
+        if (player != null && LedgeGrab.hanging) {
+            event.setCanceled(true);
+            return;
+        }
+        if (player == null) return;
+        float progress = MotionState.attack(player, event.getPartialTick());
         ItemStack stack = event.getItemStack();
-        if (player == null || progress <= 0 || stack.isEmpty() || player.isScoping() || player.isAutoSpinAttack()
+        if (progress <= 0 || stack.isEmpty() || player.isScoping() || player.isAutoSpinAttack()
                 || player.isUsingItem() && player.getUsedItemHand() == event.getHand()) return;
-        Poser.Swing swing = MotionState.swing(player, stack, progress);
-        if (swing == Poser.Swing.USE) return;
+        MotionState motion = MotionState.get(player);
+        Poser.Swing swing = motion.swingKind;
+        if (swing == Poser.Swing.USE || motion.swingHand != event.getHand()) return;
 
         boolean right = (event.getHand() == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT);
         int side = right ? 1 : -1;

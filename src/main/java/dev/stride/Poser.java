@@ -12,7 +12,7 @@ public final class Poser {
 
     public enum Hold { EMPTY, ITEM, BLOCK, BOW, CROSSBOW_CHARGE, CROSSBOW_HOLD, SPEAR, SPYGLASS, HORN, BRUSH, EAT }
 
-    public enum Swing { USE, PUNCH, SLASH, BACKHAND, CHOP, PICK, DIG }
+    public enum Swing { USE, PUNCH, SLASH, BACKHAND, CHOP, PICK, DIG, TILL, THRUST, THROW }
 
     public static final class State {
         public float phase, amount, age;
@@ -38,6 +38,8 @@ public final class Poser {
         /** Gun blends, 0 to 1; reloadTime is seconds into a reload. */
         public float aim, recoil, reload, reloadTime, reloadProgress, bolt, draw, stab, side;
         public boolean shells;
+        /** Hanging from a ledge (0 to 1), climbing over it (0 to 1), and hand-over-hand phase. */
+        public float hang, climb, shimmy;
         public Reloads.Style style = Reloads.Style.AR;
         /** Seconds since the action started being worked. */
         public float boltTime;
@@ -128,6 +130,17 @@ public final class Poser {
         hold(s, s.left, left, -1, bodyX, bodyY);
         twoHanded(s, right, left, bodyX, bodyY);
 
+        // Trident drawn back over the shoulder, the other hand sighting along the throw.
+        if (s.right == Hold.SPEAR || s.left == Hold.SPEAR) {
+            boolean main = s.right == Hold.SPEAR;
+            int side = main ? 1 : -1;
+            float c = s.charge, twist = -0.5f * side * c;
+            bodyY += twist;
+            bodyX += 0.14f * c;
+            blend(main ? right : left, c, 2.75f - bodyX, -0.2f * side - twist, 0.4f * side, 0.55f);
+            blend(main ? left : right, c, 1.45f + s.headPitch - bodyX, 0.25f * side - twist, 0, 0.08f);
+        }
+
         if (s.gun > 0) {
             bodyX += 0.07f * s.recoil - 0.08f * s.reload;
             bodyY = gun(s, right, left, bodyX, bodyY, run);
@@ -156,8 +169,8 @@ public final class Poser {
                 arm[3] = track(t, keys, 4, arm[3], 1, 0);
                 bodyY += track(t, keys, 5, 0, side, 0);
                 bodyX += track(t, keys, 6, 0, 1, 0);
-                // A free hand helps with the axe and the shovel.
-                if ((s.swing == Swing.CHOP || s.swing == Swing.DIG) && (s.attackRight ? s.left : s.right) == Hold.EMPTY) {
+                // A free hand helps with the shovel.
+                if (s.swing == Swing.DIG && (s.attackRight ? s.left : s.right) == Hold.EMPTY) {
                     float[] other = s.attackRight ? left : right;
                     other[0] = track(t, keys, 1, other[0], 1, aim - 0.15f);
                     other[1] = track(t, keys, 2, other[1], 0, -0.6f * side);
@@ -173,6 +186,20 @@ public final class Poser {
                 arm[0] = lerp(tuck, arm[0], 1.0f);
                 arm[3] = lerp(tuck, arm[3], 1.6f);
             }
+        }
+        if (s.hang > 0) {
+            float h = s.hang, c = smooth(s.climb), grip = sin(s.shimmy) * 0.22f;
+            // Arms overhead, then pushing down past the hips as the body comes over the lip.
+            blend(right, h, lerp(c, 2.95f - pos(grip), 0.35f), 0, 0.12f + grip * 0.5f, lerp(c, 0.12f + pos(grip), 0.5f));
+            blend(left, h, lerp(c, 2.95f - pos(-grip), 0.35f), 0, -0.12f + grip * 0.5f, lerp(c, 0.12f + pos(-grip), 0.5f));
+            float knee = sin(Math.min(1, s.climb * 1.15f) * PI);
+            rightThigh = lerp(h, rightThigh, 0.1f + grip * 0.6f + 1.5f * knee);
+            leftThigh = lerp(h, leftThigh, 0.05f - grip * 0.6f + 0.3f * knee);
+            rightKnee = lerp(h, rightKnee, 0.3f + pos(grip) + 1.7f * knee);
+            leftKnee = lerp(h, leftKnee, 0.4f + pos(-grip) + 0.5f * knee);
+            bodyX = lerp(h, bodyX, -0.45f * knee);
+            bodyY = lerp(h, bodyY, grip * 0.4f);
+            lift = lerp(h, lift, 0);
         }
         // A roll turns the curled body about its own middle (17 up, 5 forward), held low to the ground.
         float spin = s.roll > 0 ? -2 * PI * smooth(s.roll) : 0;
@@ -432,6 +459,12 @@ public final class Poser {
                     {0.5f, 1.35f, 0.05f, 0.35f, 0.15f, -0.3f, -0.1f}, {0.7f, 1.15f, -0.65f, 0.65f, 0.2f, -0.45f, -0.08f}};
             case CHOP -> new float[][] {{0.28f, 2.9f, -0.15f, 0.25f, 1.1f, -0.15f, 0.18f},
                     {0.55f, 0.85f, 0.15f, 0.05f, 0.15f, 0.1f, -0.4f}, {0.72f, 0.6f, 0.15f, 0.05f, 0.3f, 0.08f, -0.38f}};
+            case TILL -> new float[][] {{0.3f, 2.1f, 0.1f, 0.15f, 0.4f, -0.1f, 0.05f},
+                    {0.52f, 1.15f, 0.15f, 0.05f, 0.1f, 0.05f, -0.35f}, {0.8f, 0.35f, 0.15f, 0.1f, 1.5f, 0.1f, -0.25f}};
+            case THRUST -> new float[][] {{0.3f, 0.3f, 0.1f, 0.15f, 1.9f, -0.5f, 0.08f},
+                    {0.55f, 1.5f, 0.15f, 0, 0.05f, 0.45f, -0.28f}, {0.72f, 1.45f, 0.15f, 0, 0.1f, 0.4f, -0.24f}};
+            case THROW -> new float[][] {{0.2f, 2.9f, -0.2f, 0.3f, 1.1f, -0.45f, 0.12f},
+                    {0.5f, 1.4f, 0.5f, 0.1f, 0.1f, 0.5f, -0.3f}, {0.75f, 0.5f, 0.8f, 0.1f, 0.2f, 0.4f, -0.2f}};
             case PICK -> new float[][] {{0.25f, 2.75f, -0.2f, 0.3f, 0.8f, -0.25f, 0.1f},
                     {0.55f, 0.75f, 0.2f, 0.05f, 0.25f, 0.2f, -0.25f}, {0.7f, 0.65f, 0.2f, 0.05f, 0.4f, 0.18f, -0.22f}};
             case DIG -> new float[][] {{0.22f, 0.35f, 0.1f, 0.1f, 1.5f, -0.15f, -0.05f},
@@ -455,6 +488,10 @@ public final class Poser {
                     {0.55f, -0.25f, -0.05f, -0.25f, -80, 30, 0}, {0.72f, -0.25f, -0.15f, -0.2f, -70, 30, 0}};
             case PICK -> new float[][] {{0.25f, -0.06f, 0.26f, 0, 20, 0, -8},
                     {0.55f, -0.24f, 0, -0.22f, -70, 30, -5}, {0.7f, -0.24f, -0.08f, -0.18f, -60, 30, -5}};
+            case TILL -> new float[][] {{0.3f, -0.1f, 0.2f, -0.1f, 10, 0, 0},
+                    {0.52f, -0.25f, -0.05f, -0.4f, -70, 25, 0}, {0.8f, -0.15f, -0.2f, 0, -50, 20, 0}};
+            case THRUST -> new float[][] {{0.3f, 0.05f, 0.05f, 0.25f, -20, 10, 0},
+                    {0.55f, -0.3f, 0.12f, -0.55f, -65, 25, 0}, {0.72f, -0.3f, 0.1f, -0.5f, -60, 25, 0}};
             default -> new float[][] {{0.22f, -0.1f, 0.08f, 0.1f, 10, 0, 0},
                     {0.5f, -0.25f, 0, -0.3f, -60, 25, 0}, {0.75f, -0.2f, 0.18f, -0.1f, -15, 0, 20}};
         };

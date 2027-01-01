@@ -55,6 +55,13 @@ public final class Locomotion {
         }
         while (PISTOLS.consumeClick()) Minecraft.getInstance().setScreen(new PistolMenu());
         Input input = event.getInput();
+        if (!enabled) {
+            if (LedgeGrab.hanging) LedgeGrab.release();
+        } else if (LedgeGrab.tick(player, input)) {
+            MOMENTUM.x = MOMENTUM.z = 0;
+            sprint = fallen = 0;
+            return;
+        }
         float f = input.forwardImpulse, l = input.leftImpulse;
         if (enabled && WALK.isDown() && !player.isSprinting()) {
             f *= 0.45f;

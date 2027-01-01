@@ -1,5 +1,8 @@
 package dev.stride.client;
 
+import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.TridentItem;
+import net.minecraft.world.InteractionHand;
 import dev.stride.Reloads;
 import dev.stride.Poser;
 import net.minecraft.client.Minecraft;
@@ -30,6 +33,15 @@ final class MotionState {
     float groundRight, groundLeft;
     /** Which way the body is drawn facing, and the head's turn away from it, in degrees. */
     float facing, headYaw;
+    /** The stroke being drawn. */
+    Poser.Swing swingKind = Poser.Swing.USE;
+    InteractionHand swingHand = InteractionHand.MAIN_HAND;
+    private Item swingItem;
+    private long swingStart;
+    private float rawAttack;
+    private boolean spearUp;
+    /** Hanging from a ledge, climbing over it, and hands moving along it. */
+    float hang, climb, shimmy;
     /** Where a held gun points: the view, trailing it very slightly. */
     float gunYaw, gunPitch;
     /** Body weight: tipping back (+) or forward (-), banking into a turn, and a landing roll from 0 to 1. */
@@ -40,7 +52,6 @@ final class MotionState {
     private double sampledX, sampledY, sampledZ;
     private int sampledTick = -1;
     private long time;
-    private float lastProgress;
     private int swings, swingTick;
 
     Tacz.Gun gun = new Tacz.Gun();
@@ -87,20 +98,67 @@ final class MotionState {
     }
 
     /** How this item swings. Sword swings alternate between forehand and backhand. */
-    static Poser.Swing swing(AbstractClientPlayer player, ItemStack stack, float progress) {
+    private static Poser.Swing kind(ItemStack stack, int swings) {
         Item item = stack.getItem();
         if (stack.isEmpty()) return Poser.Swing.PUNCH;
         if (item instanceof AxeItem) return Poser.Swing.CHOP;
-        if (item instanceof PickaxeItem || item instanceof HoeItem) return Poser.Swing.PICK;
+        if (item instanceof PickaxeItem) return Poser.Swing.PICK;
+        if (item instanceof HoeItem) return Poser.Swing.TILL;
         if (item instanceof ShovelItem) return Poser.Swing.DIG;
+        if (item instanceof TridentItem) return Poser.Swing.THRUST;
         if (!(item instanceof SwordItem)) return Poser.Swing.USE;
+        return swings % 2 == 0 ? Poser.Swing.SLASH : Poser.Swing.BACKHAND;
+    }
+
+    private static float seconds(Poser.Swing swing) {
+        return switch (swing) {
+            case PUNCH -> 0.4f;
+            case CHOP -> 0.75f;
+            case TILL -> 0.7f;
+            case DIG, SLASH, BACKHAND, THRUST -> 0.6f;
+            case THROW -> 0.5f;
+            default -> 0.6f;
+        };
+    }
+
+    /**
+     * The swing as drawn: vanilla's is over in 0.3 seconds, so tools and weapons run on their own slower
+     * clock. A new click or mining tick waits for the current stroke to finish. Returns 0 to 1.
+     */
+    static float attack(AbstractClientPlayer player, float partial) {
         MotionState s = get(player);
-        // Progress falling back means a new swing began; after a pause the combo starts over.
-        if (player.tickCount - s.swingTick > 30) s.swings = 0;
-        else if (progress + 0.3f < s.lastProgress) s.swings++;
-        s.lastProgress = progress;
-        s.swingTick = player.tickCount;
-        return s.swings % 2 == 0 ? Poser.Swing.SLASH : Poser.Swing.BACKHAND;
+        long now = System.nanoTime();
+        float raw = player.getAttackAnim(partial);
+        boolean began = raw > 0 && (s.rawAttack == 0 || raw < s.rawAttack - 0.3f);
+        s.rawAttack = raw;
+        boolean holding = player.isUsingItem() && player.getUseItem().getUseAnimation() == UseAnim.SPEAR;
+        boolean thrown = s.spearUp && !holding && player.getTicksUsingItem() == 0;
+        s.spearUp = holding && player.getTicksUsingItem() >= 10;
+        InteractionHand hand = player.swingingArm == InteractionHand.OFF_HAND
+                ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+        if (thrown) {
+            s.swingKind = Poser.Swing.THROW;
+            s.swingHand = InteractionHand.MAIN_HAND;
+            s.swingStart = now;
+        } else if (began && (s.swingStart == 0 || s.swingKind == Poser.Swing.USE
+                || player.getItemInHand(hand).getItem() != s.swingItem
+                || (now - s.swingStart) / 1.0e9f > seconds(s.swingKind) * 0.92f)) {
+            if (now - s.swingStart > 1_500_000_000L) s.swings = 0;
+            else s.swings++;
+            ItemStack stack = player.getItemInHand(hand);
+            s.swingKind = kind(stack, s.swings);
+            s.swingHand = hand;
+            s.swingItem = stack.getItem();
+            s.swingStart = now;
+        }
+        if (s.swingKind == Poser.Swing.USE) return raw;
+        if (s.swingStart == 0) return 0;
+        float t = (now - s.swingStart) / 1.0e9f / seconds(s.swingKind);
+        // Done, or the item was put away half way through.
+        if (t >= 1 || s.swingKind != Poser.Swing.THROW && player.getItemInHand(s.swingHand).getItem() != s.swingItem) {
+            return 0;
+        }
+        return Math.max(0.001f, t);
     }
 
     static MotionState update(AbstractClientPlayer player, float partial) {
@@ -117,6 +175,15 @@ final class MotionState {
         if (speed > 1.5f) speed = dx = dz = 0; // teleported
         s.readGun(player, dt, snap);
         s.turnBody(player, partial, dx, dz, speed, dt, snap);
+        boolean hanging = player instanceof LocalPlayer && LedgeGrab.hanging;
+        s.hang = ease(s.hang, hanging ? 1 : 0, 14, dt, snap);
+        if (hanging) {
+            s.climb = LedgeGrab.climb * (LedgeGrab.climbing ? 1 : 0);
+            s.shimmy = LedgeGrab.travelled * 9;
+            s.facing = LedgeGrab.yaw;
+            float look = Mth.wrapDegrees(Mth.rotLerp(partial, player.yHeadRotO, player.yHeadRot) - s.facing);
+            s.headYaw = Mth.clamp(look, -75f, 75f);
+        }
 
         if (s.sampledTick != player.tickCount) {
             s.sampledTick = player.tickCount;

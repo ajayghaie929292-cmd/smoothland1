@@ -75,12 +75,16 @@ public final class PlayerGeoModel extends GeoModel<AnimatedPlayer> {
         }
 
         boolean rightMain = player.getMainArm() == HumanoidArm.RIGHT;
-        s.attack = player.getAttackAnim(partial);
-        s.attackRight = (player.swingingArm != InteractionHand.OFF_HAND) == rightMain;
-        if (s.attack > 0) {
-            ItemStack swung = player.getItemInHand(player.swingingArm == InteractionHand.OFF_HAND
-                    ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
-            s.swing = MotionState.swing(player, swung, s.attack);
+        if (PlayerRenderHandler.preview) {
+            s.attack = player.getAttackAnim(partial);
+            s.attackRight = (player.swingingArm != InteractionHand.OFF_HAND) == rightMain;
+        } else {
+            s.attack = MotionState.attack(player, partial);
+            s.swing = motion.swingKind;
+            s.attackRight = (motion.swingHand != InteractionHand.OFF_HAND) == rightMain;
+            s.hang = motion.hang;
+            s.climb = motion.climb;
+            s.shimmy = motion.shimmy;
         }
         s.right = hold(player, rightMain ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND);
         s.left = hold(player, rightMain ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
@@ -89,7 +93,11 @@ public final class PlayerGeoModel extends GeoModel<AnimatedPlayer> {
                     / CrossbowItem.getChargeDuration(player.getUseItem()));
         }
 
-        s.gun = motion.gun.kind;
+        if (s.right == Poser.Hold.SPEAR || s.left == Poser.Hold.SPEAR) {
+            s.charge = Math.min(1f, (player.getTicksUsingItem() + partial) / 10f);
+        }
+
+        s.gun = s.hang > 0.5f ? 0 : motion.gun.kind;
         if (s.gun > 0) {
             s.aim = motion.aim;
             s.recoil = motion.recoil;
