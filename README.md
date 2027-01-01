@@ -7,6 +7,6 @@ Weighted, GTA-style movement and jointed player animations. Needs GeckoLib 4.4+.
 - Hard landings at a run become a roll.
 - Over-the-shoulder camera in third person.
 - TaCZ guns (optional): ready, aim, recoil, reload, bolt, draw, melee and running poses.
-- Keys: hold Left Alt to walk slowly, K turns the movement and shoulder camera off and on, O opens the TaCZ pistol grip menu (one or two hands).
+- Keys: hold Left Alt to walk slowly, K turns the movement and shoulder camera off and on, O opens the TaCZ pistol grip menu (one or two hands). Works with First-person Model.
 
 Do not install it together with NoCubes Glide. Not yet tested in game.

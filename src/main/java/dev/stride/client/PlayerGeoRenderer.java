@@ -25,6 +25,7 @@ public final class PlayerGeoRenderer extends GeoReplacedEntityRenderer<AbstractC
             protected ItemStack getStackForBone(GeoBone bone, AnimatedPlayer animated) {
                 AbstractClientPlayer player = PlayerGeoRenderer.this.currentEntity;
                 boolean rightMain = player.getMainArm() == HumanoidArm.RIGHT;
+                if (FirstPersonBody.drawing(player) && FirstPersonBody.vanillaHands()) return null;
                 // Like TaCZ itself, show nothing in the other hand while a gun is out.
                 if (MotionState.get(player).gun.kind > 0 && !bone.getName().equals(rightMain ? "right_item" : "left_item")) return null;
                 if (bone.getName().equals("right_item")) return rightMain ? player.getMainHandItem() : player.getOffhandItem();

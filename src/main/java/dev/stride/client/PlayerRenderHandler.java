@@ -46,8 +46,11 @@ public final class PlayerRenderHandler {
         preview = partial == 1.0f;
         if (!preview) {
             MotionState motion = MotionState.update(player, partial);
-            player.yBodyRot = player.yBodyRotO = motion.facing;
-            player.yHeadRot = player.yHeadRotO = motion.facing + motion.headYaw;
+            // A first-person body is placed behind the camera along the game's own body angle, so keep it.
+            if (!FirstPersonBody.drawing(player)) {
+                player.yBodyRot = player.yBodyRotO = motion.facing;
+                player.yHeadRot = player.yHeadRotO = motion.facing + motion.headYaw;
+            }
         }
         event.getPoseStack().pushPose();
         // Vanilla lowers a sneaking player; this model bends instead, so undo that.

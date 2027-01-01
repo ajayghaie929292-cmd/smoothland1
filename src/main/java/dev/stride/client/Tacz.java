@@ -50,6 +50,29 @@ final class Tacz {
         }
     }
 
+    /**
+     * TaCZ drops your own muzzle particles in first person, since it expects its own hands to show them.
+     * With a first-person body they belong on the body's gun, so queue them as it would in third person.
+     */
+    @SuppressWarnings("unchecked")
+    static void flashFirstPerson(LivingEntity player) {
+        try {
+            Class<?> particles = Class.forName("com.tacz.guns.client.particle.MuzzleParticleManager");
+            Object shot = particles.getMethod("resolveShot", ItemStack.class).invoke(null, player.getMainHandItem());
+            if (shot == null) return;
+            String manager = "com.tacz.guns.client.particle.ThirdPersonMuzzleParticleManager";
+            Field pending = field(manager, "PENDING"), params = field(manager, "FLASH_PARAMS"),
+                    start = field(manager, "FLASH_START");
+            if (pending == null || params == null || start == null) return;
+            Object now = Class.forName("com.tacz.guns.util.time.GunTime").getMethod("nowMillis").invoke(null);
+            ((java.util.Map<Object, Object>) pending.get(null)).put(player, shot);
+            ((java.util.Map<Object, Object>) params.get(null)).put(player, shot);
+            ((java.util.Map<Object, Object>) start.get(null)).put(player, now);
+        } catch (ReflectiveOperationException e) {
+            // Older TaCZ without these particles: its plain flash needs no help.
+        }
+    }
+
     static Gun read(AbstractClientPlayer player) {
         Gun gun = new Gun();
         if (!usable) return gun;

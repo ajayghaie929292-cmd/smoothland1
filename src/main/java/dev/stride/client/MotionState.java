@@ -55,6 +55,7 @@ final class MotionState {
         if (shot) {
             kick = Math.min(1.25f, kick * 0.5f + 1);
             side = -side;
+            if (FirstPersonBody.drawing(player)) Tacz.flashFirstPerson(player);
         }
         kick *= (float) Math.exp(-11 * dt);
         // Fast out, softer back.

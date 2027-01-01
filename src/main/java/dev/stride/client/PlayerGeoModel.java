@@ -59,7 +59,10 @@ public final class PlayerGeoModel extends GeoModel<AnimatedPlayer> {
         s.direction = motion.direction;
         s.groundRight = motion.groundRight;
         s.groundLeft = motion.groundLeft;
-        if (!PlayerRenderHandler.preview) {
+        boolean own = !PlayerRenderHandler.preview && FirstPersonBody.drawing(player);
+        // Tipping the torso would push it into a first-person camera.
+        if (own) s.sprint *= 0.3f;
+        if (!PlayerRenderHandler.preview && !own) {
             s.lean = motion.lean;
             s.bank = motion.bank;
             s.roll = motion.roll;
@@ -101,9 +104,14 @@ public final class PlayerGeoModel extends GeoModel<AnimatedPlayer> {
             s.stab = motion.stab;
         }
         float[][] pose = Poser.pose(s);
+        // Bones are shared between players, so set these on every draw.
+        boolean hands = own && FirstPersonBody.vanillaHands();
         for (int i = 0; i < pose.length; i++) {
             CoreGeoBone bone = getAnimationProcessor().getBone(Poser.BONES[i]);
             if (bone == null) continue;
+            String name = Poser.BONES[i];
+            if (name.equals("head")) bone.setHidden(own);
+            if (name.equals("right_arm") || name.equals("left_arm")) bone.setHidden(hands);
             bone.setRotX(pose[i][0]);
             bone.setRotY(pose[i][1]);
             bone.setRotZ(pose[i][2]);
