@@ -1,5 +1,6 @@
 package dev.stride.client;
 
+import dev.stride.Reloads;
 import dev.stride.Poser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -44,6 +45,8 @@ final class MotionState {
 
     Tacz.Gun gun = new Tacz.Gun();
     float aim, recoil, reload, reloadTime, reloadProgress, bolt, draw, stab, side = 1;
+    float boltTime;
+    Reloads.Style style = Reloads.Style.AR;
     private float kick;
     private long lastShot, lastMelee, lastFired;
 
@@ -74,6 +77,8 @@ final class MotionState {
             reloadTime = reloadProgress = 0;
         }
         bolt = ease(bolt, gun.bolting ? 1 : 0, 14, dt, snap);
+        boltTime = gun.bolting ? boltTime + dt : bolt < 0.02f ? 0 : boltTime;
+        style = Reloads.style(gun.id, gun.type);
         draw = ease(draw, gun.draw > 100 ? 1 : 0, 12, dt, snap);
     }
 

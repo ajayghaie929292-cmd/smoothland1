@@ -38,6 +38,9 @@ public final class Poser {
         /** Gun blends, 0 to 1; reloadTime is seconds into a reload. */
         public float aim, recoil, reload, reloadTime, reloadProgress, bolt, draw, stab, side;
         public boolean shells;
+        public Reloads.Style style = Reloads.Style.AR;
+        /** Seconds since the action started being worked. */
+        public float boltTime;
         /** A pistol held and fired with the right hand only. */
         public boolean oneHand;
     }
@@ -196,6 +199,12 @@ public final class Poser {
         rotate(bones[RIGHT_SHIN], -rightKnee, 0, 0);
         rotate(bones[LEFT_LEG], leftThigh, 0, 0);
         rotate(bones[LEFT_SHIN], -leftKnee, 0, 0);
+        if (s.gun > 0) {
+            float[] away = Reloads.rightHand(s.style, s.reload, s.reloadProgress, s.bolt, s.boltTime);
+            bones[3][3] -= away[0];
+            bones[3][4] += away[1];
+            bones[3][5] += away[2];
+        }
         return bones;
     }
 
@@ -248,9 +257,15 @@ public final class Poser {
             blend(l, aim, -0.12f, 0, -0.14f, 0.35f);
         }
         if (s.reload > 0) reload(s, r, l);
-        // Working the bolt.
-        blend(l, s.bolt, 1.0f, -0.8f, 0, 0.7f);
-        r[3] += 0.55f * s.bolt * (0.5f - 0.5f * cos(s.age * 1.6f));
+        // Working the action between shots: pump and lever here, bolts by moving the hand itself.
+        float stroke = pos(sin(Math.min(1, s.boltTime / 0.6f) * PI));
+        if (s.style == Reloads.Style.TUBE) {
+            l[0] -= 0.35f * stroke * s.bolt;
+            l[3] += 0.9f * stroke * s.bolt;
+        } else if (s.style == Reloads.Style.LEVER) {
+            r[3] += 0.6f * stroke * s.bolt;
+            r[0] -= 0.25f * stroke * s.bolt;
+        }
         // Butt stroke.
         blend(r, s.stab, 1.5f, 0.45f, 0, 0.1f);
         blend(l, s.stab, 1.35f, -0.5f, 0, 0.3f);
@@ -295,37 +310,14 @@ public final class Poser {
         return twist;
     }
 
-    /** Magazine change (or shell by shell), timed to the gun's own reload length. */
+    /** Both hands come to the gun and the left one runs through this gun's own sequence. */
     private static void reload(State s, float[] r, float[] l) {
         boolean pistol = s.gun == 2;
-        float p = s.reloadProgress, w = s.reload;
+        float w = s.reload;
         // Gun turned in toward the chest where both hands can work on it.
         float[] grip = pistol ? new float[] {0.6f, 0.45f, -0.1f, 1.25f} : new float[] {0.45f, 0.45f, -0.15f, 1.15f};
         if (s.gun != 3) blend(r, w, grip[0], grip[1], grip[2], grip[3]);
-        float[] port = pistol ? new float[] {0.6f, -0.65f, 0, 1.0f} : new float[] {0.75f, -0.75f, 0, 0.75f};
-        float[] belt = {-0.15f, 0.15f, -0.1f, 1.15f};
-        float[] hand;
-        if (s.shells) {
-            // One shell after another: belt, loading port, belt.
-            float c = 0.5f - 0.5f * cos(s.reloadTime * 11);
-            hand = mix(belt, port, smooth(c));
-            r[0] += 0.05f * pos(c - 0.8f) * 5;
-        } else {
-            float[] pull = {0.3f, -0.45f, 0, 0.35f};
-            float[] slap = {port[0] + 0.25f, port[1], 0, port[3] - 0.3f};
-            float[] rack = {1.15f, -0.55f, 0, 1.1f};
-            float[] back = {0.8f, -0.35f, 0.15f, 1.9f};
-            float[][] keys = {port, port, pull, belt, belt, port, slap, rack, back, port};
-            float[] at = {0, 0.12f, 0.24f, 0.36f, 0.46f, 0.64f, 0.71f, 0.8f, 0.89f, 1};
-            int i = 0;
-            while (i < at.length - 2 && p > at[i + 1]) i++;
-            hand = mix(keys[i], keys[i + 1], smooth((p - at[i]) / (at[i + 1] - at[i])));
-            // The gun jolts as the magazine seats and as the action is pulled.
-            float jolt = pos(1 - Math.abs(p - 0.71f) * 18) + pos(1 - Math.abs(p - 0.89f) * 18);
-            r[0] += 0.18f * jolt * w;
-            // It tips over to drop the old magazine.
-            r[2] -= 0.25f * smooth(p * 6) * smooth((0.75f - p) * 6) * w;
-        }
+        float[] hand = Reloads.leftHand(s.style, s.reloadProgress, s.reloadTime);
         blend(l, w, hand[0], hand[1], hand[2], hand[3]);
     }
 

@@ -1,6 +1,7 @@
 package dev.stride.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.stride.Reloads;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -30,23 +31,14 @@ final class GunHold {
 
         // Offsets in radians: lift the muzzle, turn it left, roll the underside left.
         float lift = (pistol ? 0.3f : 0.07f) * m.recoil, turn = 0.03f * m.side * m.recoil, roll = 0;
-        float reload = m.reload, p = m.reloadProgress;
-        if (reload > 0) {
-            if (m.gun.shells) {
-                // Rolled over to show the loading port, dipping as each shell goes in.
-                roll -= 0.7f * reload;
-                lift += (0.15f + 0.05f * Mth.sin(m.reloadTime * 11)) * reload;
-            } else {
-                // Tip in, drop the magazine, seat the new one, then roll back to work the action.
-                float in = smooth(p * 6) * smooth((1 - p) * 6);
-                float jolt = pulse(p, 0.71f) + pulse(p, 0.89f);
-                float rack = pulse(p * 0.5f + 0.44f, 0.87f);
-                roll -= ((pistol ? 0.55f : 0.65f) * in - 0.9f * rack) * reload;
-                lift += ((pistol ? 0.5f : 0.3f) * in + 0.14f * jolt) * reload;
-                turn += 0.35f * in * reload;
-            }
+        if (m.reload > 0) {
+            float[] tip = Reloads.gun(m.style, m.reloadProgress, m.reloadTime);
+            lift += tip[0] * m.reload;
+            turn += tip[1] * m.reload;
+            roll += tip[2] * m.reload;
         }
-        roll -= 0.35f * m.bolt;
+        // Between shots the gun cants to meet the working hand.
+        roll += 0.3f * m.bolt;
         // Comes up from the hip as it is drawn.
         lift -= 1.1f * m.draw;
 
@@ -59,14 +51,8 @@ final class GunHold {
         Matrix4f matrix = pose.last().pose();
         matrix.translationRotateScale(matrix.getTranslation(new Vector3f()), held, matrix.getScale(new Vector3f()));
         pose.last().normal().set(held);
-    }
-
-    private static float smooth(float v) {
-        v = Mth.clamp(v, 0, 1);
-        return v * v * (3 - 2 * v);
-    }
-
-    private static float pulse(float at, float middle) {
-        return smooth(1 - Math.abs(at - middle) * 14);
+        // Where the right hand has left the grip to work a bolt, leave the gun behind.
+        float[] away = Reloads.rightHand(m.style, m.reload, m.reloadProgress, m.bolt, m.boltTime);
+        matrix.translate(-away[0] / 16, -away[1] / 16, -away[2] / 16);
     }
 }

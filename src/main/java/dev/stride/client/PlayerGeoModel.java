@@ -102,6 +102,8 @@ public final class PlayerGeoModel extends GeoModel<AnimatedPlayer> {
             s.bolt = motion.bolt;
             s.draw = motion.draw;
             s.stab = motion.stab;
+            s.style = motion.style;
+            s.boltTime = motion.boltTime;
             // Seen from your own eyes, hold it higher so it stays in view.
             if (own && s.gun != 3) s.aim = Math.max(s.aim, 0.55f * (1 - motion.sprint));
         }
