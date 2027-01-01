@@ -71,7 +71,7 @@ final class SupportHand {
         float[] body = bones[1];
         float[] q = {1.2f, right ? 0.4f : -0.7f, 0.6f};
         float[] arm = bones[upper].clone();
-        for (int step = 0; step < 12; step++) {
+        for (int step = 0; step < 8; step++) {
             float[] at = tip(body, arm, q, right);
             float[] error = {goal[0] - at[0], goal[1] - at[1], goal[2] - at[2]};
             float[][] slope = new float[3][];

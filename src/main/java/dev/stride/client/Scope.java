@@ -25,7 +25,8 @@ import net.minecraftforge.fml.common.Mod;
  */
 @Mod.EventBusSubscriber(modid = "stride", value = Dist.CLIENT)
 public final class Scope {
-    private static final float LEAST_ZOOM = 4;
+    /** Iron sights zoom up to 2; anything past this is a fitted scope. */
+    private static final float SCOPE_ZOOM = 2.5f;
     private static Tacz.Gun gun = new Tacz.Gun();
     private static double shownFov = 70;
 
@@ -41,7 +42,7 @@ public final class Scope {
     }
 
     private static boolean scopeGun() {
-        return gun.kind > 0 && ("sniper".equals(gun.type) || gun.zoom >= 3.5f);
+        return gun.kind > 0 && gun.zoom >= SCOPE_ZOOM;
     }
 
     public static boolean looking() {
@@ -66,10 +67,6 @@ public final class Scope {
             event.setFOV(shownFov);
             return;
         }
-        // TaCZ zooms by the sight fitted; a bare rifle still gets a usable scope.
-        if (!looking() || gun.zoom >= LEAST_ZOOM) return;
-        double half = Math.tan(Math.toRadians(event.getFOV()) / 2) * Math.max(1, gun.zoom) / LEAST_ZOOM;
-        event.setFOV(Math.toDegrees(Math.atan(half)) * 2);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)

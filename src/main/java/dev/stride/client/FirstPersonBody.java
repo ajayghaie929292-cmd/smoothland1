@@ -11,6 +11,7 @@ final class FirstPersonBody {
     private static boolean usable = ModList.get().isLoaded("firstperson");
     private static Method rendering, logic, vanillaHands;
     private static Object core;
+    private static boolean noHands;
 
     /** True while that mod is drawing your own body under the first-person camera. */
     static boolean drawing(Entity entity) {
@@ -29,6 +30,7 @@ final class FirstPersonBody {
 
     /** True when that mod leaves the normal hands on screen, so the body must not draw arms as well. */
     static boolean vanillaHands() {
+        if (noHands) return false;
         try {
             if (vanillaHands == null) {
                 Class<?> type = Class.forName("dev.tr7zw.firstperson.FirstPersonModelCore");
@@ -38,6 +40,7 @@ final class FirstPersonBody {
             }
             return (boolean) vanillaHands.invoke(logic.invoke(core));
         } catch (ReflectiveOperationException e) {
+            noHands = true;
             return false;
         }
     }

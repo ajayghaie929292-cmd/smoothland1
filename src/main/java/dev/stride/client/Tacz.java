@@ -1,5 +1,7 @@
 package dev.stride.client;
 
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
@@ -23,6 +25,12 @@ final class Tacz {
     }
 
     private static boolean usable = ModList.get().isLoaded("tacz");
+    private static final ClassValue<Map<String, Method>> METHODS = new ClassValue<>() {
+        @Override
+        protected Map<String, Method> computeValue(Class<?> type) {
+            return new HashMap<>();
+        }
+    };
     private static Method gunOf, gunId, index, operator, displayOf, zoomOf;
     private static Field shots, holder;
 
@@ -127,6 +135,9 @@ final class Tacz {
     }
 
     private static Object call(Object target, String name) throws ReflectiveOperationException {
-        return target.getClass().getMethod(name).invoke(target);
+        Map<String, Method> known = METHODS.get(target.getClass());
+        Method method = known.get(name);
+        if (method == null) known.put(name, method = target.getClass().getMethod(name));
+        return method.invoke(target);
     }
 }
