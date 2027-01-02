@@ -127,6 +127,12 @@ public final class PlayerGeoModel extends GeoModel<AnimatedPlayer> {
             if (bone == null) continue;
             String name = Poser.BONES[i];
             if (name.equals("head")) bone.setHidden(own);
+            // So close to the eyes, full-width arms swallow the gun: slim the forearms while aiming.
+            if (name.endsWith("_forearm")) {
+                float slim = own && s.viewGrip != null ? 1 - 0.3f * s.viewAim : 1;
+                bone.setScaleX(slim);
+                bone.setScaleZ(slim);
+            }
             if (name.equals("right_arm") || name.equals("left_arm")) bone.setHidden(hands);
             bone.setRotX(pose[i][0]);
             bone.setRotY(pose[i][1]);

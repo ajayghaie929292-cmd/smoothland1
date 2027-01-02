@@ -5,6 +5,6 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "stride.refmap.json",
   "mixins": [],
-  "client": ["CameraMixin"],
+  "client": ["CameraMixin", "TracerMixin"],
   "injectors": { "defaultRequire": 1 }
 }

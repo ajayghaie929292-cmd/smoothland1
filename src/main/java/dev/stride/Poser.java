@@ -255,13 +255,15 @@ public final class Poser {
         if (s.gun > 0 && s.gun != 3 && s.viewGrip != null && s.viewAim > 0) {
             float turn = wrap(s.headYaw), pitch = s.headPitch;
             float[] grip = {s.viewGrip[0], s.viewGrip[1] - bones[ROOT][4], s.viewGrip[2] - bones[ROOT][5]};
-            SupportHand.place(bones, true, grip, s.viewAim);
+            // The hands sit under the grip so they wrap it without covering the gun.
+            float[] main = {grip[0] + cos(turn) * 0.5f, grip[1] - 1.5f, grip[2] - sin(turn) * 0.5f};
+            SupportHand.place(bones, true, main, s.viewAim);
             if (!s.oneHand) {
-                // Pistols are cupped beside the grip; long guns are held further up.
-                float along = s.gun == 2 ? 0 : 5, across = s.gun == 2 ? 2.5f : 1;
+                // Pistols are cupped against the other hand; long guns are held further up.
+                float along = s.gun == 2 ? 0 : 5, across = s.gun == 2 ? 1.5f : 0.5f;
                 float[] other = {
                         grip[0] - sin(turn) * cos(pitch) * along - cos(turn) * across,
-                        grip[1] + sin(pitch) * along - 0.5f,
+                        grip[1] + sin(pitch) * along - 2.2f,
                         grip[2] - cos(turn) * cos(pitch) * along + sin(turn) * across};
                 SupportHand.place(bones, false, other, s.viewAim);
             }

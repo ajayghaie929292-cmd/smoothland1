@@ -57,7 +57,9 @@ final class GunHold {
         Vector3f at = matrix.getTranslation(new Vector3f());
         // Seen from your own eyes, aiming brings it into the middle of the screen, sights just under centre.
         if (own) at.lerp(onScreen(pistol), m.aim * (1 - m.reload));
-        matrix.translationRotateScale(at, held, matrix.getScale(new Vector3f()));
+        // One even size, whatever the slimmed forearm holding it has been scaled to.
+        Vector3f size = matrix.getScale(new Vector3f());
+        matrix.translationRotateScale(at, held, Math.max(size.x, Math.max(size.y, size.z)));
         pose.last().normal().set(held);
         // Where the right hand has left the grip to work a bolt, leave the gun behind.
         float[] away = Reloads.rightHand(m.style, m.reload, m.reloadProgress, m.bolt, m.boltTime);
